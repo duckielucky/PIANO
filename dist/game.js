@@ -124,7 +124,7 @@ function toggleLanguage(event){
 document.addEventListener('click',toggleLanguage);
 let track = builtInTracks[0], difficulty='easy', mode='menu', run=null;
 let width=390,height=550,dpr=1, lastFrame=0, hits=[], flashes=[0,0,0,0], flashColor=['121,184,255','121,184,255','121,184,255','121,184,255'], missFlashes=[0,0,0,0], particles=[], ripples=[], pointers=new Map(), keys=new Set();
-let dialogType='', session=0, allowPortrait=false, flares=[];
+let dialogType='', session=0, allowPortrait=true, flares=[];   // upright play is normal; sideways works too
 const portraitScreen=matchMedia('(max-width: 600px) and (orientation: portrait)');
 // Upright tablets and windows use the upright layout too; only phones are asked to turn sideways.
 const uprightScreen=matchMedia('(orientation: portrait)');
@@ -234,13 +234,14 @@ function setTrack(next){
 let regularDifficulty='easy';
 function fitDifficulty(){const levels=levelsFor(track);setDifficulty(levels.includes(difficulty)?difficulty:track.classical?'challenge':regularDifficulty);}
 function setDifficulty(value){if(value!=='challenge')regularDifficulty=value;difficulty=value;$('#energyLabel').textContent=t(value==='easy'?'noFail':'energy');$('#difficultyLabel').textContent=t(value);$('.energy').hidden=value==='easy';document.querySelectorAll('[data-difficulty]').forEach(b=>{const active=b.dataset.difficulty===value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});$('#best').textContent=format(readBest());}
-function resize(){const r=stage.getBoundingClientRect();width=r.width;height=r.height;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);scenery=null;}
+let road=.79;   // how far down the screen the road runs to the line (upright phones: further, see resize)
+function resize(){const r=stage.getBoundingClientRect();width=r.width;height=r.height;road=height>width*1.35?.845:.79;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);scenery=null;}
 new ResizeObserver(resize).observe(stage);
 
 // Perspective projection adapts to the available landscape or fallback stage.
 // Notes keep a nearly even pace down the road: one that speeds up near the line
 // arrives sooner than the eye expects and feels off the beat.
-function project(f,lane=.5){const p=Math.pow(Math.max(0,f),1.15), span=width*(.28+.66*p);return {x:width/2+(lane-.5)*span,y:height*(.025+.79*p),span,p};}
+function project(f,lane=.5){const p=Math.pow(Math.max(0,f),1.15), span=width*(.28+.66*p);return {x:width/2+(lane-.5)*span,y:height*(.025+road*p),span,p};}
 function polygon(points,fill,stroke,line=1){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=line;ctx.stroke();}}
 function line(a,b,color,size=1){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=color;ctx.lineWidth=size;ctx.stroke();}
 // Glows are blurred once into small sprites and stretched onto each note and
@@ -453,7 +454,7 @@ function release(lane,stamp){
 // on the drawn road rather than the straight column it falls in.
 function laneAt(clientX,clientY){
   // High up the road narrows; a touch there still picks its lane as if it were near the line (p at least .55).
-  const r=stage.getBoundingClientRect(),p=Math.min(1.2,Math.max(.55,((clientY-r.top)/height-.025)/.79)),span=width*(.28+.66*p);
+  const r=stage.getBoundingClientRect(),p=Math.min(1.2,Math.max(.55,((clientY-r.top)/height-.025)/road)),span=width*(.28+.66*p);
   return Math.min(3,Math.max(0,Math.floor(((clientX-r.left-width/2)/span+.5)*4)));
 }
 // A light buzz on every press: phones that can vibrate do (Android); iPhone (iOS 18 and later) gets the
