@@ -6,7 +6,9 @@ export const TRACKS = [
 export const WINDOWS = { perfect: .09, great: .16, good: .24, miss: .27 };
 // Hard judges tighter: a note has to land closer to the beat to count at all.
 export const HARD_WINDOWS = { perfect: .06, great: .11, good: .17, miss: .2 };
-export const windowsFor = difficulty => difficulty === 'hard' ? HARD_WINDOWS : WINDOWS;
+// CHALLENGE (Beethoven, the whole score) is judged tightest of all: ±45 ms for a Perfect.
+export const CHALLENGE_WINDOWS = { perfect: .045, great: .075, good: .1, miss: .12 };
+export const windowsFor = difficulty => difficulty === 'challenge' ? CHALLENGE_WINDOWS : difficulty === 'hard' ? HARD_WINDOWS : WINDOWS;
 // A round lasts two minutes at most: a longer song fades out over the last
 // three seconds, and its notes stop before the music is too quiet to follow.
 export const SONG_LIMIT = 120, SONG_FADE = 3;
@@ -22,6 +24,8 @@ export function syncStep(samples) {
   return Math.abs(median) < .015 ? 0 : Math.max(-.03, Math.min(.03, median * .6));
 }
 export const POINTS = { perfect: 1000, great: 700, good: 400, miss: 0 };
+// Harder levels are worth more: every hit scores its points times this.
+export const MULTIPLIER = { easy: 1, normal: 1.5, hard: 2, challenge: 3 };
 export function gradeTiming(delta, windows = WINDOWS) {
   const d = Math.abs(delta);
   return d <= windows.perfect ? 'perfect' : d <= windows.great ? 'great' : d <= windows.good ? 'good' : null;
@@ -86,7 +90,7 @@ export function makeChart(track, difficulty = 'easy') {
 }
 export class Run {
   constructor(notes, difficulty = 'easy') {
-    this.difficulty = difficulty; this.windows = windowsFor(difficulty);
+    this.difficulty = difficulty; this.windows = windowsFor(difficulty); this.multiplier = MULTIPLIER[difficulty] || 1;
     this.notes = notes; this.score = 0; this.combo = 0; this.maxCombo = 0;
     this.energy = 100; this.counts = { perfect: 0, great: 0, good: 0, miss: 0 }; this.errors = [];
   }
@@ -98,9 +102,9 @@ export class Run {
     note.status = result === 'miss' ? 'miss' : 'hit';
     this.counts[result]++;
     // On Hard a miss costs more energy and a hit wins less back.
-    const hard = this.difficulty === 'hard';
+    const hard = this.difficulty === 'hard' || this.difficulty === 'challenge';
     if (result === 'miss') { this.combo = 0; this.energy = Math.max(0, this.energy - (hard ? 5 : 2)); }
-    else { this.combo++; this.score += POINTS[result]; this.maxCombo = Math.max(this.maxCombo, this.combo); this.energy = Math.min(100, this.energy + (hard ? 1.2 : 1.6)); }
+    else { this.combo++; this.score += Math.round(POINTS[result] * this.multiplier); this.maxCombo = Math.max(this.maxCombo, this.combo); this.energy = Math.min(100, this.energy + (hard ? 1.2 : 1.6)); }
     if (error !== null) this.errors.push(error);
     return true;
   }

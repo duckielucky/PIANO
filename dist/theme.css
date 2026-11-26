@@ -209,3 +209,97 @@ dialog .difficulty-selector button{min-height:38px;font-size:11px;letter-spacing
 .preview-toggle .playing-bars i:nth-child(2){height:12px}
 .preview-toggle .playing-bars i:nth-child(3){height:7px}
 .preview-toggle:not(.on) .playing-bars i{animation:none;transform:scaleY(.35);background:#a996c1}
+
+/* Apple-style press: a button eases down when pressed and springs back when let go.
+   The lanes you tap while playing are left alone, so nothing moves under your fingers. */
+button{transition:transform .5s cubic-bezier(.34,1.56,.64,1),filter .3s ease,background-color .25s ease,border-color .25s ease,box-shadow .3s ease,color .2s ease}
+button:active:not(:disabled){transform:scale(.94);filter:brightness(.9);transition:transform .14s cubic-bezier(.25,.1,.25,1),filter .14s ease}
+.primary-button:active:not(:disabled),dialog .secondary-button:active:not(:disabled),.track-choice:active:not(:disabled){transform:scale(.97)}
+.difficulty-selector button:active:not(:disabled),.icon-button:active:not(:disabled),.language-button:active:not(:disabled){transform:scale(.9)}
+.lane-inputs button,.lane-inputs button:active{transition:none;transform:none;filter:none}
+@media (prefers-reduced-motion:reduce){button,button:active:not(:disabled){transition:none;transform:none}}
+
+/* Rankings: song list counts, score bonus, results line, the rankings screen */
+.song-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.song-head .ranking-open{width:auto;flex:none;margin:4px 0 0;padding:9px 14px;font-size:12px;letter-spacing:.08em}
+.song-players{display:block;margin-top:3px;color:#c898ffcc;font-size:11.5px;letter-spacing:.02em;min-height:1em}
+.score-bonus{font-style:normal;font-size:11px;font-weight:800;letter-spacing:.1em;color:#ffc27a;background:#ffc27a14;border:1px solid #ffc27a33;border-radius:999px;padding:2px 8px}
+.start-ranking{margin-top:2px}
+.result-rank{display:block;width:100%;margin:12px 0 2px;padding:11px 14px;border-radius:12px;border:1px solid #ffc27a40;background:#ffc27a10;color:#ffe2bd;font:inherit;font-size:13px;font-weight:700;letter-spacing:.02em;text-align:center}
+button.result-rank{cursor:pointer}button.result-rank:active{transform:scale(.98)}
+.result-rank.muted{border-color:#ac88ff2d;background:#9c5af70b;color:var(--muted);font-weight:600}
+.join-ranking{text-align:left}.join-ranking label,.rank-me-name label{display:block;font-size:12px;color:#d9caef;margin-bottom:7px;letter-spacing:.04em}
+.join-ranking div,.rank-me-name div{display:flex;gap:8px}
+.join-ranking input,.rank-me-name input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid #ac88ff44;background:#120a24;color:var(--white);font:inherit;font-size:16px}
+.join-ranking .secondary-button,.rank-me-name .secondary-button{width:auto;margin:0;padding:0 16px}
+dialog[data-dialog="ranking"]{width:min(680px,calc(100% - 28px))}
+.rank-tabs{display:flex;gap:6px;margin:4px 0 14px;padding:4px;border-radius:12px;background:#9c5af70d;border:1px solid #ac88ff26}
+.rank-tabs button{flex:1;padding:9px 8px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:800;letter-spacing:.1em;cursor:pointer}
+.rank-tabs button[aria-selected="true"]{background:#ac88ff2e;color:var(--white)}
+.rank-body{max-height:min(56vh,430px);overflow:auto;margin-bottom:12px;padding-right:2px}
+.rank-list{display:grid;gap:8px}
+.rank-song{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:12px;border:1px solid #ac88ff2d;background:#9c5af70b;color:var(--white);font:inherit;text-align:left;cursor:pointer}
+.rank-song:active{transform:scale(.99)}
+.rank-song-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.rank-song-copy small{color:#c898ffcc;font-size:11.5px}
+.rank-top{display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}.rank-top small{font-size:10px;color:var(--muted);letter-spacing:.06em}.rank-top b{font-variant-numeric:tabular-nums;color:#ffe2bd}
+.rank-song-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}.rank-song-head strong{font-size:17px}.rank-song-head small{color:var(--muted)}
+.rank-song-head .setup-back{margin:0}
+.rank-difficulty{margin:0 0 12px}
+.rank-table,.rank-history{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.rank-table li,.rank-history li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#9c5af70a;border:1px solid #ac88ff1f}
+.rank-table li.mine{border-color:#79b8ff66;background:#79b8ff12}
+.rank-table li:nth-child(1) .rank-no{background:linear-gradient(135deg,#ffd76e,#ff9f43);color:#2b1700}
+.rank-table li:nth-child(2) .rank-no{background:linear-gradient(135deg,#e8edf8,#9fa9c4);color:#1b1e2a}
+.rank-table li:nth-child(3) .rank-no{background:linear-gradient(135deg,#f0b48a,#b56b3e);color:#2a1205}
+.rank-no{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:#ac88ff26;color:var(--white)}
+.rank-name{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank-name.mine,.rank-name small{color:#9fd0ff}.rank-name small{font-size:10px;letter-spacing:.1em}
+.rank-meta{flex:none;color:var(--muted);font-size:11.5px}
+.rank-table b,.rank-history b{flex:none;font-variant-numeric:tabular-nums;min-width:74px;text-align:right}
+.rank-sub{margin:16px 0 8px;font-size:12px;letter-spacing:.14em;color:#d9caef}
+.rank-empty,.rank-note{color:var(--muted);font-size:13px;margin:6px 2px 12px}
+.rank-me-name{margin-bottom:12px}
+@media (max-width:560px){.rank-meta{display:none}.rank-top{display:none}}
+
+/* Difficulty screen: top scores for the chosen song and level */
+.pace-board{margin:12px 0 4px;padding:12px 14px;border-radius:12px;border:1px solid #ffc27a2e;background:linear-gradient(180deg,#ffc27a0c,#9c5af708)}
+.pace-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11.5px;font-weight:800;letter-spacing:.12em;color:#ffe2bd}
+.pace-all{border:0;background:none;color:#c898ff;font:inherit;font-size:11px;letter-spacing:.1em;cursor:pointer;padding:4px 0}
+.pace-top{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pace-top li{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;border-radius:10px;background:#9c5af70d;border:1px solid #ac88ff22}
+.pace-top li.mine{border-color:#79b8ff66;background:#79b8ff12}
+.pace-top li:nth-child(1) .rank-no{background:linear-gradient(135deg,#ffd76e,#ff9f43);color:#2b1700}
+.pace-top li:nth-child(2) .rank-no{background:linear-gradient(135deg,#e8edf8,#9fa9c4);color:#1b1e2a}
+.pace-top li:nth-child(3) .rank-no{background:linear-gradient(135deg,#f0b48a,#b56b3e);color:#2a1205}
+.pace-top .rank-no{width:22px;height:22px;font-size:11px}
+.pace-top .rank-name{font-size:13px}.pace-top b{font-size:12.5px;font-variant-numeric:tabular-nums;flex:none}
+.pace-you{margin:9px 0 0;font-size:12.5px;color:#9fd0ff;font-weight:600}.pace-you.muted,.pace-note{color:var(--muted);font-weight:500}
+.pace-note{margin:8px 0 0;font-size:12.5px}
+.verified{font-style:normal;display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#79b8ff;color:#0b1430;font-size:10px;font-weight:900;vertical-align:1px;margin-left:3px}
+@media (max-width:620px){.pace-top{grid-template-columns:1fr}}
+.pace-top .rank-name small{display:none}
+
+/* CHALLENGE · PIANO: Beethoven */
+.challenge-section{margin-top:22px;padding-top:18px;border-top:1px solid #ffc27a2e}
+.challenge-section h3{margin:0 0 4px;font-size:15px;letter-spacing:.16em;color:#ffe2bd}
+.challenge-section .song-card{border-color:#ffc27a40;background:linear-gradient(135deg,#ffc27a10,#9c5af70b)}
+.challenge-badge{flex:none;font-size:10.5px;font-weight:800;letter-spacing:.1em;color:#2b1700;background:linear-gradient(135deg,#ffd76e,#ff9f43);border-radius:999px;padding:4px 9px}
+.challenge-card{border-color:#ffc27a55!important;background:linear-gradient(135deg,#ffc27a14,#9c5af70d)!important}
+.challenge-card .difficulty-bars i.lit{background:linear-gradient(180deg,#ffd76e,#ff7b4a)}
+.song-card .challenge-badge{color:#2b1700;-webkit-text-fill-color:#2b1700;background:linear-gradient(135deg,#ffd76e,#ff9f43);opacity:1;text-shadow:none;padding:3px 8px;font-size:10px}
+
+/* Bigger touch area: almost the whole playing area, edge to edge, takes taps */
+.lane-inputs{left:0!important;right:0!important;height:78%!important}
+@media(pointer:coarse){.lane-inputs{height:86%!important}}
+
+/* CHALLENGE · PIANO cards: a gold glow and a shine that sweeps across now and then (the same on every card) */
+.challenge-section .song-card,.challenge-card{position:relative;overflow:hidden;box-shadow:0 0 0 1px #ffc27a33,0 8px 26px #ff9f4314}
+.challenge-section .song-card::after,.challenge-card::after{content:"";position:absolute;inset:-40% auto -40% -60%;width:45%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,#ffe2bd26 45%,#fff4e055 50%,#ffe2bd26 55%,transparent);transform:skewX(-18deg) translateX(-120%)}
+.challenge-badge{box-shadow:0 0 0 1px #ffd76e55,0 0 14px #ff9f4355}
+@media (prefers-reduced-motion:no-preference){
+  .challenge-section .song-card::after,.challenge-card::after{animation:challenge-shine 4.2s ease-in-out infinite}
+  .challenge-section .song-card:nth-child(2)::after{animation-delay:.5s}.challenge-section .song-card:nth-child(3)::after{animation-delay:1s}
+  .challenge-badge{animation:challenge-glow 2.4s ease-in-out infinite}
+}
+@keyframes challenge-shine{0%,62%{transform:skewX(-18deg) translateX(-120%)}100%{transform:skewX(-18deg) translateX(420%)}}
+@keyframes challenge-glow{50%{box-shadow:0 0 0 1px #ffd76e88,0 0 22px #ff9f4399}}

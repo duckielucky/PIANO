@@ -1,8 +1,12 @@
-import { TRACKS, makeChart, trackMap, gradeTiming, gradeAccuracy, Run, syncStep, SYNC_RANGE, SONG_LIMIT, SONG_FADE, limitChart } from './engine.js?v=0179fa5608';
-import { Soundtrack } from './audio.js?v=71f0749461';
+import { TRACKS, makeChart, trackMap, gradeTiming, gradeAccuracy, Run, syncStep, SYNC_RANGE, SONG_LIMIT, SONG_FADE, limitChart, MULTIPLIER } from './engine.js?v=1d610ed8db';
+import { player, setName, cleanName, submitPlay, songStats, songBoard, playerBoard, myPlays, rename, ago, topScores, isMe } from './ranking.js?v=9588f4277e';
+import { Soundtrack } from './audio.js?v=10a134baf2';
 import { makeAudioChart, beatMap } from './beat-analysis.js?v=95db1b40a0';
-import { chooseLanguage, translate } from './i18n.js?v=b92f29ccaf';
+import { chooseLanguage, translate } from './i18n.js?v=440e19c54d';
+import { CLASSICS, makeScoreChart } from './classics.js?v=6d7710a974';
 import { SONGS } from './songs.js?v=efe64b43a1';
+// iPhone Safari only shows a button's pressed look when the page listens for touches.
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 const $ = s => document.querySelector(s);
 const canvas=$('#canvas'), stage=$('#stage'), modal=$('#modal');
@@ -12,14 +16,20 @@ let savedLanguage;
 try { savedLanguage=localStorage.getItem('vipermix-language'); } catch {}
 let language=chooseLanguage(savedLanguage,navigator.language), lastResult=null;
 const t=(key,values)=>translate(language,key,values);
-const trackTitle=track=>track.recorded?track.title:t('track_'+track.id);
+const trackTitle=track=>track.classical?(language==='zh'?track.titleZh:track.title):track.recorded?track.title:t('track_'+track.id);
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 // Recorded songs ship with the game: real audio and a beat analysis, made ahead of time.
 const recordedTracks=SONGS.map(song=>({...song,url:new URL(song.file,import.meta.url).href,buffer:null,recorded:true}));
-const builtInTracks=[...recordedTracks,...TRACKS];
+// CHALLENGE · PIANO: Beethoven, written as scores and played on a built-in piano (classics.js).
+const classicalTracks=CLASSICS.map(piece=>({...piece,buffer:null}));
+const builtInTracks=[...recordedTracks,...TRACKS,...classicalTracks];
+// Beethoven has one level, CHALLENGE: the whole score, the fastest notes, the tightest timing.
+const levelsFor=item=>item?.classical?['challenge']:['easy','normal','hard'];
+const chartFor=(item,level)=>item.classical?makeScoreChart(item):item.recorded?makeAudioChart(item.analysis,level):makeChart(item,level);
 // Only the chosen song keeps decoded audio in memory; the others load from the site again when picked.
-function keepBuffer(item){recordedTracks.forEach(other=>{if(other!==item)other.buffer=null;});}
+function keepBuffer(item){[...recordedTracks,...classicalTracks].forEach(other=>{if(other!==item)other.buffer=null;});}
 function prepare(item){
+  if(item.classical){if(item.buffer)return Promise.resolve();item.loading??=audio.renderScore(item).then(buffer=>{keepBuffer(item);item.buffer=buffer;}).finally(()=>{item.loading=null;});return item.loading;}
   if(!item.recorded||item.buffer)return Promise.resolve();
   item.loading??=fetch(item.url).then(response=>{if(!response.ok)throw new Error('decodeError');return response.arrayBuffer();}).then(bytes=>audio.decode(bytes)).then(buffer=>{keepBuffer(item);item.buffer=buffer;}).finally(()=>{item.loading=null;});
   return item.loading;
@@ -27,15 +37,20 @@ function prepare(item){
 // The song's key: found in a recorded song's sound; the original tracks are written in a minor key on their root note.
 // A recorded song shows its key only when its notes fit that key clearly (fit .75 or more): checked
 // against essentia, every clear key was right, while songs with mixed or borrowed chords read low.
-const keyText=item=>{const key=item.recorded?(item.analysis?.key?.fit>=.75?item.analysis.key:null):{name:['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'][item.root%12],mode:'minor'};return key?t(key.mode==='major'?'keyMajor':'keyMinor',{note:key.name.replace('#','♯').replace(/(?<=.)b/,'♭')}):'';};
-const songFacts=(item,seconds)=>[item.recorded?t('estimatedBpm',{bpm:item.bpm}):item.bpm+' BPM',keyText(item),clockText(seconds)].filter(Boolean).join(' · ');
+const keyText=item=>{const key=item.classical?item.key:item.recorded?(item.analysis?.key?.fit>=.75?item.analysis.key:null):{name:['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'][item.root%12],mode:'minor'};return key?t(key.mode==='major'?'keyMajor':'keyMinor',{note:key.name.replace('#','♯').replace(/(?<=.)b/,'♭')}):'';};
+const songFacts=(item,seconds)=>[item.classical?t('beethoven'):'',item.recorded?t('estimatedBpm',{bpm:item.bpm}):item.bpm+' BPM',keyText(item),clockText(seconds)].filter(Boolean).join(' · ');
 const clockText=seconds=>{const total=Math.round(seconds);return `${Math.floor(total/60).toString().padStart(2,'0')}:${(total%60).toString().padStart(2,'0')}`;};
 function songCard(item){
-  const card=`<button class="track-choice song-card ${item===track?'selected':''}" data-track="${item.id}" aria-pressed="${item===track}"><span class="song-symbol" aria-hidden="true">♫</span><span class="song-copy"><strong>${escapeHtml(trackTitle(item))}</strong><small>${songFacts(item,Math.min(SONG_LIMIT,item.duration??item.bars*4*60/item.bpm))}</small></span><span class="song-chevron" aria-hidden="true">→</span></button>`;
+  const card=`<button class="track-choice song-card ${item===track?'selected':''}" data-track="${item.id}" aria-pressed="${item===track}"><span class="song-symbol" aria-hidden="true">♫</span><span class="song-copy"><strong>${escapeHtml(trackTitle(item))}</strong><small>${songFacts(item,Math.min(SONG_LIMIT,item.duration??item.bars*4*60/item.bpm))}</small><small class="song-players" data-players="${item.id}"></small></span>${item.classical?`<span class="challenge-badge">${t('challenge')} ×3</span>`:''}<span class="song-chevron" aria-hidden="true">→</span></button>`;
   return card;
 }
 function songMenuContent(){
-  return `<h2>${t('chooseTrack')}</h2><p class="setup-intro">${t('chooseTrackHint')}</p><div class="song-grid">${builtInTracks.map(songCard).join('')}</div>`;
+  return `<div class="song-head"><div><h2>${t('chooseTrack')}</h2><p class="setup-intro">${t('chooseTrackHint')}</p></div><button class="secondary-button ranking-open" data-action="ranking">🏆 ${t('rankings')}</button></div><div class="song-grid">${[...recordedTracks,...TRACKS].map(songCard).join('')}</div><section class="challenge-section"><h3>🎹 ${t('challengeCategory')}</h3><p class="setup-intro">${t('challengeIntro')}</p><div class="song-grid">${classicalTracks.map(songCard).join('')}</div></section>`;
+}
+const nPlays=n=>t(n===1?'onePlay':'playsCount',{n}), nPlayers=n=>t(n===1?'onePlayer':'playersCount',{n}), playedText=(players,plays)=>`${nPlayers(players)} · ${nPlays(plays)}`;
+// Under each song: how many people have played it (from the rankings), filled in when it arrives.
+function fillSongStats(){
+  songStats().then(stats=>{for(const el of document.querySelectorAll('[data-players]')){const s=stats[el.dataset.players];el.textContent=s?.players?playedText(s.players,s.plays):t('noPlaysYet');}}).catch(()=>{});
 }
 // The PREVIEW button on the difficulty screen plays the song (it is off until tapped): from the
 // loudest 20 seconds of a recorded song (a quiet intro is skipped), starting on a bar,
@@ -60,10 +75,25 @@ function playPreview(){
 }
 const previewButton=()=>`<button class="preview-toggle ${previewOn?'on':''}" data-action="preview" aria-pressed="${previewOn}" aria-label="${t(previewOn?'stopPreview':'playPreview')}"><span class="playing-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>${t('preview')}</button>`;
 // Paused, a different difficulty starts the song again with that difficulty's notes.
-const pauseDifficulty=()=>`<p class="pause-label">${t('changeDifficulty')}</p><div class="difficulty-selector" role="group" aria-label="${t('difficulty')}">`+['easy','normal','hard'].map(value=>`<button class="${value===difficulty?'selected':''}" data-difficulty="${value}" aria-pressed="${value===difficulty}">${t(value)}</button>`).join('')+`</div>`;
+const pauseDifficulty=()=>`<p class="pause-label">${t('changeDifficulty')}</p><div class="difficulty-selector" role="group" aria-label="${t('difficulty')}">`+levelsFor(track).map(value=>`<button class="${value===difficulty?'selected':''}" data-difficulty="${value}" aria-pressed="${value===difficulty}">${t(value)}</button>`).join('')+`</div>`;
+// Top scores on the difficulty screen: the three best on this song and level, and your best and place.
+function paceBoardHtml(d,failed=false){
+  const head=`<div class="pace-head"><span>🏆 ${t('topScoresFor',{difficulty:t(difficulty)})}</span><button class="pace-all" data-action="ranking-song">${t('seeAll')} →</button></div>`;
+  if(failed)return head+`<p class="pace-note">${t('rankOffline')}</p>`;
+  if(!d)return head+`<p class="pace-note">${t('loading')}</p>`;
+  const rows=d.top.length?`<ol class="pace-top">${d.top.map(r=>`<li class="${isMe(r)?'mine':''}"><span class="rank-no">${r.rank}</span>${nameCell(r.name,isMe(r),r.verified)}<b>${format(r.score)}</b></li>`).join('')}</ol>`:`<p class="pace-note">${t('noPlaysYetLevel')}</p>`;
+  const you=d.you?`<p class="pace-you">${t('yourBestHere',{rank:d.you.rank,people:d.people,score:format(d.you.score)})}</p>`:(d.top.length?`<p class="pace-you muted">${t('notRankedHere')}</p>`:'');
+  return head+rows+you;
+}
+let paceToken=0;
+function fillPaceBoard(){
+  const el=$('.pace-board');if(!el||!builtInTracks.includes(track))return;
+  const token=++paceToken,song=track.id,level=difficulty;
+  topScores(song,level).then(d=>{if(token===paceToken&&$('.pace-board'))$('.pace-board').innerHTML=paceBoardHtml(d);}).catch(()=>{if(token===paceToken&&$('.pace-board'))$('.pace-board').innerHTML=paceBoardHtml(null,true);});
+}
 function difficultyContent(){
-  const notes=track.recorded?makeAudioChart(track.analysis,difficulty):makeChart(track,difficulty);
-  return `<h2>${t('chooseDifficulty')}</h2><div class="selected-track"><span class="song-symbol" aria-hidden="true">♫</span><div><small>${t('selectedSong')}</small><strong>${escapeHtml(trackTitle(track))}</strong><span>${songFacts(track,duration())}</span></div>${previewButton()}</div><div class="difficulty-cards" role="group" aria-label="${t('difficulty')}">`+['easy','normal','hard'].map((value,i)=>`<button class="difficulty-card ${value===difficulty?'selected':''}" data-difficulty="${value}" aria-pressed="${value===difficulty}"><span class="difficulty-bars" aria-hidden="true">${[0,1,2].map(n=>`<i class="${n<=i?'lit':''}"></i>`).join('')}</span><strong>${t(value)}</strong><small>${t(value+'Hint')}</small></button>`).join('')+`</div><div class="setup-summary" role="status"><span>${t('noteCount',{count:notes.length})}</span><span>${t(difficulty==='easy'?'noFail':'tapHold')}</span></div><div class="setup-extras"><p class="setup-tune">${t('followsTune')}</p>${syncRow(true)}</div>${track.recorded&&track.analysis.weakBeat?`<p class="setup-warning">${t('weakBeat')}</p>`:''}<button class="primary-button setup-start" data-action="start-game"><span aria-hidden="true">▶</span>${t('startGame')}</button>`;
+  const notes=chartFor(track,difficulty);
+  return `<h2>${t('chooseDifficulty')}</h2><div class="selected-track"><span class="song-symbol" aria-hidden="true">♫</span><div><small>${t('selectedSong')}</small><strong>${escapeHtml(trackTitle(track))}</strong><span>${songFacts(track,duration())}</span></div>${previewButton()}</div><div class="difficulty-cards" role="group" aria-label="${t('difficulty')}">`+levelsFor(track).map((value,i)=>`<button class="difficulty-card ${value===difficulty?'selected':''} ${value==='challenge'?'challenge-card':''}" data-difficulty="${value}" aria-pressed="${value===difficulty}"><span class="difficulty-bars" aria-hidden="true">${[0,1,2].map(n=>`<i class="${n<=i||value==='challenge'?'lit':''}"></i>`).join('')}</span><strong>${t(value)}</strong><small>${t(value+'Hint')}</small><em class="score-bonus">${t('scoreBonus',{n:MULTIPLIER[value]})}</em></button>`).join('')+`</div><div class="pace-board" id="paceBoard" aria-live="polite">${paceBoardHtml(null)}</div><div class="setup-summary" role="status"><span>${t('noteCount',{count:notes.length})}</span><span>${t(difficulty==='easy'?'noFail':'tapHold')}</span></div><div class="setup-extras"><p class="setup-tune">${t('followsTune')}</p>${syncRow(true)}</div>${track.recorded&&track.analysis.weakBeat?`<p class="setup-warning">${t('weakBeat')}</p>`:''}<button class="primary-button setup-start" data-action="start-game"><span aria-hidden="true">▶</span>${t('startGame')}</button>`;
 }
 
 function updateLanguageButtons(){
@@ -80,7 +110,7 @@ function applyLanguage(){
   document.querySelectorAll('[data-i18n-aria]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.i18nAria)));
   document.querySelectorAll('[data-i18n-title]').forEach(el=>{el.title=t(el.dataset.i18nTitle);});
   document.querySelectorAll('[data-lane]').forEach(el=>el.setAttribute('aria-label',t('lane',{number:Number(el.dataset.lane)+1,key:['D','F','J','K'][Number(el.dataset.lane)]})));
-  setTrack(track);setDifficulty(difficulty);syncSoundLabel();
+  setTrack(track);fitDifficulty();syncSoundLabel();
   if($('#judgment').dataset.result)$('#judgment').textContent=t($('#judgment').dataset.result);
   if(modal.open)renderDialog();
   updateLanguageButtons();
@@ -93,7 +123,7 @@ function toggleLanguage(event){
 }
 document.addEventListener('click',toggleLanguage);
 let track = builtInTracks[0], difficulty='easy', mode='menu', run=null;
-let width=390,height=550,dpr=1, lastFrame=0, flashes=[0,0,0,0], flashColor=['121,184,255','121,184,255','121,184,255','121,184,255'], missFlashes=[0,0,0,0], particles=[], ripples=[], pointers=new Map(), keys=new Set();
+let width=390,height=550,dpr=1, lastFrame=0, hits=[], flashes=[0,0,0,0], flashColor=['121,184,255','121,184,255','121,184,255','121,184,255'], missFlashes=[0,0,0,0], particles=[], ripples=[], pointers=new Map(), keys=new Set();
 let dialogType='', session=0, allowPortrait=false, flares=[];
 const portraitScreen=matchMedia('(max-width: 600px) and (orientation: portrait)');
 // Upright tablets and windows use the upright layout too; only phones are asked to turn sideways.
@@ -109,9 +139,10 @@ let lastScore=-1,lastCombo=-1,lastEnergy=-1, visualTime=0, lastCountdown=null;
 function setMode(next){mode=next;document.body.dataset.state=next;syncOrientation();}
 function pop(element){if(!reducedMotion)element.animate([{transform:'scale(1.13)'},{transform:'scale(1)'}],{duration:200,easing:'ease-out'});}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const travel=()=>difficulty==='hard'?1.7:difficulty==='easy'?3.25:2.75;
+const travel=()=>difficulty==='challenge'?1.25:difficulty==='hard'?1.7:difficulty==='easy'?3.25:2.75;
 // The song's beats and how hard each bar hits, worked out once per song.
-const beatGrid=item=>item.beatGrid??=(item.recorded?beatMap(item.analysis):trackMap(item));
+const scoreMap=item=>{const beat=60/item.bpm,count=Math.ceil(item.duration/beat);return {bpm:item.bpm,beat,beats:Array.from({length:count},(_,k)=>k*beat),levels:Array(count).fill(1),downbeat:0};};
+const beatGrid=item=>item.beatGrid??=(item.classical?scoreMap(item):item.recorded?beatMap(item.analysis):trackMap(item));
 function beatAt(grid,t){
   let lo=0,hi=grid.beats.length-1;if(hi<0||t<grid.beats[0])return {k:-1,since:9,level:1,bar:false};
   while(lo<hi){const mid=(lo+hi+1)>>1;if(grid.beats[mid]<=t)lo=mid;else hi=mid-1;}
@@ -199,7 +230,10 @@ function setTrack(next){
   $('#trackDetail').textContent=songFacts(track,Math.round(duration()));
   $('#best').textContent=format(readBest());
 }
-function setDifficulty(value){difficulty=value;$('#energyLabel').textContent=t(value==='easy'?'noFail':'energy');$('#difficultyLabel').textContent=t(value);$('.energy').hidden=value==='easy';document.querySelectorAll('[data-difficulty]').forEach(b=>{const active=b.dataset.difficulty===value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});$('#best').textContent=format(readBest());}
+// A Beethoven piece is always CHALLENGE; going back to a normal song returns to the level played before.
+let regularDifficulty='easy';
+function fitDifficulty(){const levels=levelsFor(track);setDifficulty(levels.includes(difficulty)?difficulty:track.classical?'challenge':regularDifficulty);}
+function setDifficulty(value){if(value!=='challenge')regularDifficulty=value;difficulty=value;$('#energyLabel').textContent=t(value==='easy'?'noFail':'energy');$('#difficultyLabel').textContent=t(value);$('.energy').hidden=value==='easy';document.querySelectorAll('[data-difficulty]').forEach(b=>{const active=b.dataset.difficulty===value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});$('#best').textContent=format(readBest());}
 function resize(){const r=stage.getBoundingClientRect();width=r.width;height=r.height;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);scenery=null;}
 new ResizeObserver(resize).observe(stage);
 
@@ -314,7 +348,8 @@ function highway(t){
 }
 function noteBlock(note,f,holding=false,missed=false){
   if(f<0||f>1.16)return;
-  const p=project(f,(note.lane+.5)/4), nw=p.span/4*.79, nh=Math.max(4,Math.min(20,Math.max(13,width*.04))*(.3+.7*p.p));
+  // A note starts as a thin sliver in the distance and stretches into a long pad as it comes down to the line.
+  const p=project(f,(note.lane+.5)/4), nw=p.span/4*.79, grow=p.p*p.p*(3-2*p.p), nh=Math.max(3,Math.min(20,Math.max(13,width*.04))*(.22+1.68*grow));
   if(missed){polygon([{x:p.x-nw*.45,y:p.y-nh/2},{x:p.x+nw*.45,y:p.y-nh/2},{x:p.x+nw/2,y:p.y+nh/2},{x:p.x-nw/2,y:p.y+nh/2}],'#5a2340','#ff7b9f');return;}
   const isHold=note.type!=='tap', color=isHold?'#c898ff':'#79b8ff';
   if(note.type==='hold'){
@@ -347,6 +382,7 @@ function noteBlock(note,f,holding=false,missed=false){
 const RGB={'#79b8ff':'121,184,255','#c898ff':'200,152,255'};
 function burst(lane,color='#79b8ff',perfect=false){
   flashes[lane]=1;flashColor[lane]=RGB[color];const p=project(1,(lane+.5)/4),scale=Math.min(1.6,Math.max(.8,p.span/4/110));
+  hits.push({lane,life:.38,perfect,color:perfect?'255,226,170':color==='#c898ff'?'214,176,255':'150,205,255'});
   if(reducedMotion)return;
   ripples.push({lane,life:.45,color});flares.push({lane,life:.3,color,perfect});
   for(let i=0;i<(perfect?22:14);i++){const white=perfect&&i%3===0;particles.push({x:p.x+(Math.random()-.5)*p.span/8,y:p.y,vx:(Math.random()-.5)*260*scale,vy:(-Math.random()*300-60)*scale,life:.3+Math.random()*.25,color:white?'#ffffff':color,spark:true});}
@@ -396,8 +432,8 @@ async function start(){
   const token=++session; closeModal();
   try{await audio.unlock();await prepare(track);}catch(e){showError();return;}
   if(token!==session)return;
-  run=new Run(limitChart(track.recorded?makeAudioChart(track.analysis,difficulty):makeChart(track,difficulty),duration()),difficulty);syncSamples=[];sinceSync=0;cheerUntil=cheerRank=0;perfectRun=missRun=lastLevel=0;lowEnergy=false;$('#cheer').classList.remove('show');lastScore=lastCombo=lastEnergy=-1;keys.clear();pointers.clear();particles=[];ripples=[];flares=[];missFlashes=[0,0,0,0];lastCountdown=null;
-  audio.start(track,track.recorded?travel()+.35:0,duration(),SONG_FADE);setMode('countdown');$('#pauseButton').disabled=false;$('#nextTrack').hidden=true;$('#trackButton').disabled=true;$('#playingBars').hidden=false;$('#countdown').hidden=false;$('#songProgress').style.width='0%';updateHUD();
+  run=new Run(limitChart(chartFor(track,difficulty),duration()),difficulty);syncSamples=[];sinceSync=0;cheerUntil=cheerRank=0;perfectRun=missRun=lastLevel=0;lowEnergy=false;$('#cheer').classList.remove('show');lastScore=lastCombo=lastEnergy=-1;keys.clear();pointers.clear();particles=[];ripples=[];flares=[];missFlashes=[0,0,0,0];lastCountdown=null;
+  audio.start(track,track.recorded||track.classical?travel()+.35:0,duration(),SONG_FADE);setMode('countdown');$('#pauseButton').disabled=false;$('#nextTrack').hidden=true;$('#trackButton').disabled=true;$('#playingBars').hidden=false;$('#countdown').hidden=false;$('#songProgress').style.width='0%';updateHUD();
 }
 function showError(){showDialog('error');}
 function isLaneDown(lane){return keys.has(lane)||[...pointers.values()].some(p=>p.lane===lane);}
@@ -416,11 +452,20 @@ function release(lane,stamp){
 // Lanes lean inward toward the top, so a touch picks the lane under the finger
 // on the drawn road rather than the straight column it falls in.
 function laneAt(clientX,clientY){
-  const r=stage.getBoundingClientRect(),p=Math.min(1.2,Math.max(0,((clientY-r.top)/height-.025)/.79)),span=width*(.28+.66*p);
+  // High up the road narrows; a touch there still picks its lane as if it were near the line (p at least .55).
+  const r=stage.getBoundingClientRect(),p=Math.min(1.2,Math.max(.55,((clientY-r.top)/height-.025)/.79)),span=width*(.28+.66*p);
   return Math.min(3,Math.max(0,Math.floor(((clientX-r.left-width/2)/span+.5)*4)));
 }
+// A light buzz on every press: phones that can vibrate do (Android); iPhone (iOS 18 and later) gets the
+// system's light tap through a hidden switch control, which is the only haptic Safari allows a page.
+let hapticLabel=null;
+function haptic(){
+  if(navigator.vibrate){navigator.vibrate(9);return;}
+  if(!hapticLabel){const input=document.createElement('input');input.type='checkbox';input.setAttribute('switch','');input.id='hapticSwitch';input.hidden=true;hapticLabel=document.createElement('label');hapticLabel.htmlFor='hapticSwitch';hapticLabel.hidden=true;document.body.append(input,hapticLabel);}
+  hapticLabel.click();
+}
 $('#laneInputs').addEventListener('pointerdown',e=>{
-  const button=e.target.closest('[data-lane]');if(!button||mode!=='playing')return;e.preventDefault();
+  const button=e.target.closest('[data-lane]');if(!button||mode!=='playing')return;e.preventDefault();haptic();
   const lane=laneAt(e.clientX,e.clientY);button.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{lane});press(lane,e.timeStamp);
 });
 function pointerEnd(e){const p=pointers.get(e.pointerId);if(p){pointers.delete(e.pointerId);release(p.lane,e.timeStamp);}}
@@ -454,8 +499,67 @@ function finish(reason='complete'){
   if(mode==='results')return;setMode('results');audio.stop();$('#pauseButton').disabled=true;$('#playingBars').hidden=true;$('#comboBox').classList.remove('visible');
   const prev=readBest(),newBest=run.score>prev;if(newBest)saveBest(run.score);$('#best').textContent=format(readBest());
   const accuracy=run.accuracy,grade=gradeAccuracy(accuracy);
-  lastResult={reason,newBest,accuracy,grade};showDialog('results');
+  lastResult={reason,newBest,accuracy,grade,online:null};showDialog('results');
+  sendScore();
   // The result stays up until the player picks Play again or Change song.
+}
+// ---------- Rankings ----------
+// The finished game goes to the rankings under the player's name (asked once, on the results screen).
+function sendScore(){
+  if(!run||!lastResult||!builtInTracks.includes(track))return;
+  const me=player();
+  if(!me.name){lastResult.online={state:'name'};if(dialogType==='results')renderDialog();return;}
+  lastResult.online={state:'sending'};if(dialogType==='results')renderDialog();
+  const result=lastResult;
+  submitPlay({player:me,song:track.id,difficulty,score:run.score,accuracy:Math.round(result.accuracy*10)/10,combo:run.maxCombo,grade:result.grade,complete:result.reason==='complete',notes:run.notes.length})
+    .then(r=>{result.online={state:'done',...r};})
+    .catch(err=>{result.online={state:err.status===429||err.status===400?'skipped':'offline'};})
+    .finally(()=>{if(dialogType==='results'&&lastResult===result)renderDialog();});
+}
+function resultRank(){
+  const o=lastResult?.online;if(!o)return '';
+  if(o.state==='name')return `<form class="result-rank join-ranking" data-form="join"><label for="rankName">${t('rankNameLabel')}</label><div><input id="rankName" maxlength="20" autocomplete="nickname" placeholder="${t('rankNamePlaceholder')}" required><button class="secondary-button" type="submit">${t('joinRanking')}</button></div></form>`;
+  if(o.state==='sending')return `<div class="result-rank muted">${t('rankSending')}</div>`;
+  if(o.state==='offline')return `<div class="result-rank muted">${t('rankOffline')}</div>`;
+  if(o.state==='skipped')return `<div class="result-rank muted">${t('rankSkipped')}</div>`;
+  return `<button class="result-rank rank-line" data-action="ranking-song">🏆 ${t('rankLine',{rank:o.rank,players:o.players,difficulty:t(difficulty)})}${o.best?'':' · '+t('rankNotBest')}</button>`;
+}
+let ranking={tab:'songs',song:null,difficulty:'easy',from:'tracks',data:null,error:false,token:0};
+function openRanking(tab='songs',song=null){
+  ranking={...ranking,tab,song,difficulty:song?difficulty:ranking.difficulty,from:dialogType||'',data:null,error:false};
+  showDialog('ranking');loadRanking();
+}
+async function loadRanking(){
+  const token=++ranking.token;ranking.data=null;ranking.error=false;
+  try{
+    const me=player(), data=ranking.tab==='song'?await songBoard(ranking.song,ranking.difficulty):ranking.tab==='players'?await playerBoard():ranking.tab==='me'?await myPlays(me.id):{songs:await songStats()};
+    if(token===ranking.token)ranking.data=data;
+  }catch{if(token===ranking.token)ranking.error=true;}
+  if(token===ranking.token&&dialogType==='ranking')renderDialog();
+}
+const songById=id=>builtInTracks.find(x=>x.id===id);
+const nameCell=(name,mine,verified)=>`<span class="rank-name ${mine?'mine':''}">${escapeHtml(name||'?')}${verified?' <i class="verified" title="'+t('verified')+'">✓</i>':''}${mine?` <small>${t('you')}</small>`:''}</span>`;
+function rankingContent(){
+  const me=player(), d=ranking.data, tabs=[['songs','rankSongs'],['players','rankPlayers'],['me','rankMe']];
+  const nav=`<nav class="rank-tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${ranking.tab===k||(k==='songs'&&ranking.tab==='song')}" data-rank-tab="${k}">${t(l)}</button>`).join('')}</nav>`;
+  let body=`<p class="rank-empty">${t('loading')}</p>`;
+  if(ranking.error)body=`<p class="rank-empty">${t('rankOffline')}</p>`;
+  else if(d&&ranking.tab==='songs'){
+    body=`<div class="rank-list">${builtInTracks.map(item=>{const s=d.songs?.[item.id];return `<button class="rank-song" data-rank-song="${item.id}"><span class="song-symbol" aria-hidden="true">♫</span><span class="rank-song-copy"><strong>${escapeHtml(trackTitle(item))}</strong><small>${s?.players?playedText(s.players,s.plays):t('noPlaysYet')}</small></span>${s?.top?`<span class="rank-top"><small>${t('topScore')}</small><b>${format(s.top.score)}</b><small>${escapeHtml(s.top.name)} · ${t(s.top.difficulty)}</small></span>`:''}<span class="song-chevron" aria-hidden="true">→</span></button>`;}).join('')}</div>`;
+  }else if(d&&ranking.tab==='song'){
+    const item=songById(ranking.song);
+    body=`<div class="rank-song-head"><button class="setup-back" data-rank-tab="songs">← ${t('rankSongs')}</button><strong>${escapeHtml(item?trackTitle(item):ranking.song)}</strong><small>${playedText(d.players||0,d.plays||0)}</small></div>
+      <div class="difficulty-selector rank-difficulty" role="group">${levelsFor(item).map(v=>`<button class="${v===ranking.difficulty?'selected':''}" aria-pressed="${v===ranking.difficulty}" data-rank-difficulty="${v}">${t(v)}</button>`).join('')}</div>
+      ${d.top?.length?`<ol class="rank-table">${d.top.map((r,i)=>`<li class="${isMe(r)?'mine':''}"><span class="rank-no">${i+1}</span>${nameCell(r.name,isMe(r),r.verified)}<span class="rank-meta">${r.accuracy.toFixed(1)}% · ${nPlays(r.plays)}</span><b>${format(r.score)}</b></li>`).join('')}</ol>`:`<p class="rank-empty">${t('noPlaysYetLevel')}</p>`}
+      ${d.recent?.length?`<h3 class="rank-sub">${t('recentPlays')}</h3><ul class="rank-history">${d.recent.map(r=>`<li>${nameCell(r.name,isMe(r),r.verified)}<span class="rank-meta">${t(r.difficulty)} · ${r.grade} · ${ago(r.at,language)}</span><b>${format(r.score)}</b></li>`).join('')}</ul>`:''}`;
+  }else if(d&&ranking.tab==='players'){
+    body=`<p class="rank-note">${t('rankPlayersNote')}</p>${d.players?.length?`<ol class="rank-table">${d.players.map((r,i)=>`<li class="${isMe(r)?'mine':''}"><span class="rank-no">${i+1}</span>${nameCell(r.name,isMe(r),r.verified)}<span class="rank-meta">${t('songsPlayed',{n:r.songs})} · ${nPlays(r.plays)}</span><b>${format(r.total)}</b></li>`).join('')}</ol>`:`<p class="rank-empty">${t('noPlaysYet')}</p>`}`;
+  }else if(d&&ranking.tab==='me'){
+    body=`<form class="rank-me-name" data-form="rename"><label for="meName">${t('rankNameLabel')}</label><div><input id="meName" maxlength="20" value="${escapeHtml(me.name)}" placeholder="${t('rankNamePlaceholder')}" required><button class="secondary-button" type="submit">${t('save')}</button></div></form>
+      ${d.rank?`<p class="rank-note">${t('myRank',{rank:d.rank,players:d.ranked,total:format(d.total||0)})}</p>`:''}
+      ${d.recent?.length?`<h3 class="rank-sub">${t('myHistory')}</h3><ul class="rank-history">${d.recent.map(r=>`<li><span class="rank-name">${escapeHtml(songById(r.song)?trackTitle(songById(r.song)):r.song)}</span><span class="rank-meta">${t(r.difficulty)} · ${r.grade} · ${r.accuracy.toFixed(1)}% · ${ago(r.at,language)}</span><b>${format(r.score)}</b></li>`).join('')}</ul>`:`<p class="rank-empty">${t('noHistory')}</p>`}`;
+  }
+  return `<h2>🏆 ${t('rankings')}</h2>${nav}<div class="rank-body" id="rankBody">${body}</div><button class="secondary-button" data-action="ranking-back">${t('back')}</button>`;
 }
 function closeModal(){
   audio.stopClicks();audio.stopPreview();
@@ -474,10 +578,16 @@ function dismiss(){
   else if(dialogType==='tracks')showStart();
   else trackMenu();
 }
+function leaveRanking(){
+  if(ranking.from==='results'&&lastResult&&run)showDialog('results');
+  else if(ranking.from==='start'){closeModal();showStart();}
+  else if(mode==='menu')trackMenu();else closeModal();
+}
 function backDialog(){
   if(dialogType==='sync')showDialog('difficulty');
   else if(dialogType==='difficulty')backToSongs();
   else if(dialogType==='results')goHome();
+  else if(dialogType==='ranking')leaveRanking();
   else dismiss();
 }
 function renderDialog(){
@@ -487,16 +597,19 @@ function renderDialog(){
   if(dialogType==='pause')content=`<h2><em>${t('paused')}</em></h2>${pauseDifficulty()}${syncRow()}<button class="primary-button" data-action="resume">${t('resume')} <span>▶</span></button><button class="secondary-button" data-action="restart">${t('restart')}</button><button class="secondary-button" data-action="home">${t('changeSong')}</button>`;
   if(dialogType==='help')content=`<h2>${t('tap')} <em>+ ${t('hold')}</em></h2><div class="tutorial-row"><div class="note-demo"><span class="note-icon tap"></span></div><div><strong>${t('tap')}</strong><p>${t('tapHelp')}</p></div></div><div class="tutorial-row"><div class="note-demo"><span class="note-icon hold"></span></div><div><strong>${t('hold')}</strong><p>${t('holdHelp')}</p></div></div><p class="key-hint">${t('keyboardHelp')}</p><button class="primary-button" data-action="close">${t('gotIt')}</button>`;
   if(dialogType==='tracks')content=songMenuContent();
+  if(dialogType==='ranking')content=rankingContent();
   if(dialogType==='difficulty')content=difficultyContent();
   if(dialogType==='sync')content=`<h2>${t('syncTitle')}</h2><p class="sync-intro">${t('syncIntro')}</p><canvas class="sync-canvas" role="button" aria-label="${t('syncCanvas')}"></canvas><output class="sync-taps" role="status">${syncTapText()}</output>${syncRow()}<button class="primary-button" data-action="sync-done">${t('done')}</button>`;
   if(dialogType==='results'&&lastResult){
     const {reason,newBest,accuracy,grade}=lastResult;
-    content=`<div class="eyebrow">${t(reason==='complete'?'complete':'outOfEnergy')}</div><h2>${t(reason==='complete'?'niceFlow':'tryAgain')}</h2><div class="result-grade">${grade}</div><div class="result-score">${format(run.score)}</div><div class="result-best">${newBest?'↗ '+t('newBest'):escapeHtml(trackTitle(track))}</div><div class="result-stats"><div><strong>${accuracy.toFixed(1)}%</strong><span>${t('accuracy')}</span></div><div><strong>${run.maxCombo}</strong><span>${t('maxCombo')}</span></div></div><div class="result-breakdown"><span>${run.counts.perfect} ${t('perfect')}</span><span>${run.counts.great+run.counts.good} ${t('goodGreat')}</span><span>${run.counts.miss} ${t('miss')}</span></div><button class="primary-button" data-action="restart">${t('playAgain')} <span>↗</span></button><button class="secondary-button" data-action="back-songs">${t('changeTrackAction')}</button>`;
+    content=`<div class="eyebrow">${t(reason==='complete'?'complete':'outOfEnergy')}</div><h2>${t(reason==='complete'?'niceFlow':'tryAgain')}</h2><div class="result-grade">${grade}</div><div class="result-score">${format(run.score)}</div><div class="result-best">${newBest?'↗ '+t('newBest'):escapeHtml(trackTitle(track))}</div><div class="result-stats"><div><strong>${accuracy.toFixed(1)}%</strong><span>${t('accuracy')}</span></div><div><strong>${run.maxCombo}</strong><span>${t('maxCombo')}</span></div></div><div class="result-breakdown"><span>${run.counts.perfect} ${t('perfect')}</span><span>${run.counts.great+run.counts.good} ${t('goodGreat')}</span><span>${run.counts.miss} ${t('miss')}</span></div>${resultRank()}<button class="primary-button" data-action="restart">${t('playAgain')} <span>↗</span></button><button class="secondary-button" data-action="back-songs">${t('changeTrackAction')}</button>`;
   }
   const setup=dialogType==='tracks'||dialogType==='difficulty';
   const toolbar=setup?`<div class="setup-toolbar"><button class="setup-back" data-action="${dialogType==='tracks'?'close':'back-songs'}">← ${t('back')}</button><nav class="setup-steps" aria-label="${t('setupProgress')}"><span ${dialogType==='tracks'?'aria-current="step"':''}>${t('songStep')}</span><i aria-hidden="true">/</i><span ${dialogType==='difficulty'?'aria-current="step"':''}>${t('difficultyStep')}</span></nav><button class="language-button" data-language-toggle></button></div>`:`<div class="dialog-language"><button class="language-button" data-language-toggle></button></div>`;
   $('#modalContent').innerHTML=toolbar+content;
   updateLanguageButtons();
+  if(dialogType==='tracks')fillSongStats();
+  if(dialogType==='difficulty')fillPaceBoard();
 }
 $('#modalContent').addEventListener('click',e=>{
   const action=e.target.closest('[data-action]')?.dataset.action;
@@ -505,16 +618,31 @@ $('#modalContent').addEventListener('click',e=>{
   if(action==='preview'&&dialogType==='difficulty'){previewOn=!previewOn;if(previewOn)playPreview();else audio.stopPreview();e.target.closest('[data-action]').outerHTML=previewButton();$('.preview-toggle').focus();return;}
   if(action==='sync-test')openSyncTest();if(action==='sync-done')showDialog('difficulty');
   if(action==='close')dismiss();if(action==='resume')resume();if(action==='restart')start();if(action==='home')goHome();
+  if(action==='ranking'){openRanking('songs');return;}
+  if(action==='ranking-song'){openRanking('song',track.id);return;}
+  if(action==='ranking-back'){leaveRanking();return;}
+  const rankTab=e.target.closest('[data-rank-tab]')?.dataset.rankTab;
+  if(rankTab){ranking.tab=rankTab;renderDialog();loadRanking();return;}
+  const rankSong=e.target.closest('[data-rank-song]')?.dataset.rankSong;
+  if(rankSong){ranking.tab='song';ranking.song=rankSong;const levels=levelsFor(songById(rankSong));if(!levels.includes(ranking.difficulty))ranking.difficulty=levels[levels.length-1];renderDialog();loadRanking();return;}
+  const rankLevel=e.target.closest('[data-rank-difficulty]')?.dataset.rankDifficulty;
+  if(rankLevel){ranking.difficulty=rankLevel;renderDialog();loadRanking();return;}
   const id=e.target.closest('[data-track]')?.dataset.track;
   if(id){
     const item=builtInTracks.find(entry=>entry.id===id);
-    setTrack(item);previewOn=false;prepare(item).catch(()=>{});showDialog('difficulty');
+    setTrack(item);fitDifficulty();previewOn=false;prepare(item).catch(()=>{});showDialog('difficulty');
   }
   const sync=e.target.closest('[data-sync]')?.dataset.sync;
   if(sync){setSync(audio.offset+Number(sync)*.01);$('#modalContent .sync-row output').textContent=syncText();return;}
   const choice=e.target.closest('[data-difficulty]')?.dataset.difficulty;
   if(choice&&dialogType==='pause'){if(choice!==difficulty){setDifficulty(choice);start();}return;}
   if(choice){setDifficulty(choice);renderDialog();$(`[data-difficulty="${choice}"]`).focus();}
+});
+$('#modalContent').addEventListener('submit',e=>{
+  const form=e.target.closest('[data-form]');if(!form)return;e.preventDefault();
+  const name=cleanName(form.querySelector('input').value);if(!name)return;
+  if(form.dataset.form==='join'){setName(name);sendScore();}
+  else{const me=setName(name);rename(me.id,name).catch(()=>{});ranking.tab='me';renderDialog();loadRanking();}
 });
 modal.addEventListener('cancel',e=>{e.preventDefault();if(dialogType==='pause')resume();else backDialog();});
 // The game opens on a start screen; PLAY there goes full screen and leads straight to choosing a song.
@@ -528,6 +656,7 @@ async function enterFullscreen(){
 function leaveStart(){const screen=$('#startScreen');if(!screen||screen.hidden)return;screen.classList.add('leaving');document.body.classList.remove('at-start');startTimer=setTimeout(()=>{screen.hidden=true;},350);enterFullscreen().then(trackMenu);}
 function showStart(){clearTimeout(startTimer);closeModal();const screen=$('#startScreen');screen.hidden=false;screen.classList.remove('leaving');document.body.classList.add('at-start');$('#startButton').focus({preventScroll:true});}
 document.body.classList.add('at-start');$('#startButton').addEventListener('click',leaveStart);$('#startButton').focus({preventScroll:true});
+$('#rankingButton')?.addEventListener('click',()=>{ranking.from='start';showDialog('ranking');ranking.from='start';ranking.tab='songs';loadRanking();});
 $('#pauseButton').addEventListener('click',pause);$('#helpButton').addEventListener('click',help);$('#trackButton').addEventListener('click',trackMenu);
 $('#soundButton').addEventListener('click',()=>{audio.setMuted(!audio.muted);syncSoundLabel();$('#soundButton').style.color=audio.muted?'#ff7b9f':'';$('#soundButton').innerHTML=audio.muted?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-6 4H2v6h3l6 4zM16 9l6 6M22 9l-6 6"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-6 4H2v6h3l6 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>';});
 $('#fullscreenButton').addEventListener('click',async()=>{if(!document.fullscreenElement)return enterFullscreen();try{await document.exitFullscreen();screen.orientation?.unlock?.();}catch{}});
@@ -561,6 +690,19 @@ function frame(now){
     r.life-=dt;const p=project(1,(r.lane+.5)/4),progress=1-r.life/.45;
     ctx.globalAlpha=Math.max(0,r.life/.45);ctx.strokeStyle=r.color;ctx.lineWidth=2;
     ctx.beginPath();ctx.ellipse(p.x,p.y,9+progress*p.span*.18,3+progress*16,0,0,Math.PI*2);ctx.stroke();
+  }
+  // The hit: a beam of light up the lane, the pad lit up, and a ring that opens out from it.
+  ctx.globalCompositeOperation='lighter';
+  hits=hits.filter(h=>h.life>0);
+  for(const h of hits){
+    h.life-=dt;const k=Math.max(0,h.life)/.38,a=project(1,h.lane/4),b=project(1,(h.lane+1)/4),top=project(.42,(h.lane+.5)/4),p=project(1,(h.lane+.5)/4),w=b.x-a.x;
+    const beam=ctx.createLinearGradient(0,top.y,0,a.y);beam.addColorStop(0,`rgba(${h.color},0)`);beam.addColorStop(1,`rgba(${h.color},${.55*k})`);
+    polygon([{x:top.x-w*.18,y:top.y},{x:top.x+w*.18,y:top.y},{x:b.x-w*.06,y:a.y},{x:a.x+w*.06,y:a.y}],beam);
+    const pad=project(1.025,(h.lane+.06)/4),padEnd=project(1.025,(h.lane+.94)/4);
+    roundRect(pad.x,pad.y,padEnd.x-pad.x,height*.075,7,`rgba(${h.color},${.5*k})`);
+    glow(`rgb(${h.color})`,20,pad.x,pad.y-4,padEnd.x-pad.x,12,(h.perfect?26:18)*k);
+    const grow=reducedMotion?.6:1-k;ctx.lineWidth=(h.perfect?4:3)*k+1;ctx.strokeStyle=`rgba(${h.color},${.9*k})`;
+    ctx.beginPath();ctx.ellipse(p.x,p.y,w*(.32+.55*grow),w*(.09+.16*grow),0,0,Math.PI*2);ctx.stroke();
   }
   ctx.globalAlpha=1;ctx.globalCompositeOperation='lighter';
   flares=flares.filter(r=>r.life>0);

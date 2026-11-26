@@ -31,6 +31,32 @@ export class Soundtrack {
     gain.gain.setValueAtTime(volume,time);gain.gain.exponentialRampToValueAtTime(.0001,time+duration);
     src.connect(filter).connect(gain).connect(this.master);src.start(time);src.stop(time+duration);
   }
+  // CHALLENGE · PIANO: a written score played on a built-in piano, rendered once into ordinary audio
+  // (so it plays, previews and fades like a recorded song). Each note: a bright attack that settles,
+  // a few overtones that fade faster, and a short release when the key is let go.
+  async renderScore(track) {
+    this.ensureContext();
+    const sec = 60 / track.bpm, rate = 32000, length = Math.ceil((track.duration + 2) * rate);
+    const off = new OfflineAudioContext(1, length, rate), out = off.createGain(), tone = off.createBiquadFilter(), comp = off.createDynamicsCompressor();
+    out.gain.value = .5; tone.type = 'lowpass'; tone.frequency.value = 5200; comp.threshold.value = -18; comp.ratio.value = 4;
+    out.connect(tone).connect(comp).connect(off.destination);
+    const partials = [[1, 'triangle', 1, 1], [2, 'sine', .32, .7], [3, 'sine', .11, .45], [4, 'sine', .05, .3]];
+    for (const e of track.events) {
+      const t = e.t * sec, f = 440 * Math.pow(2, (e.midi - 69) / 12), level = (e.hand === 'l' ? .5 : .78) * Math.min(1, 1.25 - (e.midi - 60) / 60);
+      const ring = Math.max(.25, Math.min(3.2 - (e.midi - 48) * .025, e.dur * sec + .35)), held = Math.min(ring, e.dur * sec + .08);
+      for (const [n, type, gain, decay] of partials) {
+        if (f * n > 9000) continue;
+        const osc = off.createOscillator(), g = off.createGain(), v = level * gain;
+        osc.type = type; osc.frequency.value = f * n;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .004);
+        g.gain.exponentialRampToValueAtTime(Math.max(.0002, v * .4), t + .18 * decay);
+        g.gain.exponentialRampToValueAtTime(.0001, t + ring * decay);
+        if (held < ring * decay) { g.gain.cancelScheduledValues(t + held); g.gain.setTargetAtTime(.0001, t + held, .06); }
+        osc.connect(g).connect(out); osc.start(t); osc.stop(t + ring * decay + .4);
+      }
+    }
+    return off.startRendering();
+  }
   // A song longer than `length` seconds fades out over its last `fade` seconds and stops there.
   start(track, leadIn=0, length=Infinity, fade=0) {
     this.stop(); this.readings=[]; this.track=track;this.beat=60/track.bpm;this.startTime=this.ctx.currentTime+.1+Math.max(leadIn,3*this.beat);this.step=0;

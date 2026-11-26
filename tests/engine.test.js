@@ -135,3 +135,32 @@ test('a round stops at two minutes: no note ends inside the final fade',()=>{
   assert.ok(kept.every(n=>n.time+(n.duration||0)<=SONG_LIMIT-SONG_FADE/2));
   assert.equal(limitChart(notes,60).length,1);
 });
+
+test('harder levels score more for the same hits',()=>{
+  const notes=()=>[{lane:0,time:1,type:'tap'},{lane:1,time:2,type:'tap'}];
+  for(const [difficulty,expected] of [['easy',1700],['normal',2550],['hard',3400]]){
+    const r=new Run(notes(),difficulty);r.judge(r.notes[0],'perfect');r.judge(r.notes[1],'great');assert.equal(r.score,expected,difficulty);
+  }
+});
+
+test('CHALLENGE · PIANO: the chart is the score, exactly in time, and playable',async()=>{
+  const { CLASSICS, makeScoreChart } = await import('../dist/classics.js');
+  const { windowsFor, MULTIPLIER } = await import('../dist/engine.js');
+  assert.equal(MULTIPLIER.challenge,3);assert.ok(windowsFor('challenge').perfect<windowsFor('hard').perfect);
+  assert.ok(CLASSICS.length>=3);
+  for(const piece of CLASSICS){
+    const sec=60/piece.bpm, starts=new Set(piece.events.map(e=>Math.round(e.t*sec*1000))), chart=makeScoreChart(piece);
+    assert.ok(chart.length>100,piece.id);
+    // Like every other chart, notes start out waiting to be hit (a chart without this could never be scored).
+    assert.ok(chart.every(n=>n.status==='pending'&&typeof n.duration==='number'),piece.id+': notes not ready to be judged');
+    for(const n of chart)assert.ok(starts.has(Math.round(n.time*1000)),piece.id+': a note off the score at '+n.time);
+    const atOnce=new Map();chart.forEach(n=>atOnce.set(n.time,(atOnce.get(n.time)||0)+1));assert.ok(Math.max(...atOnce.values())<=2,piece.id+': more than two at once');
+    for(let lane=0;lane<4;lane++){
+      const ln=chart.filter(n=>n.lane===lane).sort((a,b)=>a.time-b.time);
+      for(let i=1;i<ln.length;i++){const prev=ln[i-1],end=prev.time+(prev.duration||0);assert.ok(ln[i].time-end>=.089,piece.id+': lane '+lane+' too crowded at '+ln[i].time);}
+      assert.ok(ln.length>chart.length*.08,piece.id+': lane '+lane+' hardly used');
+    }
+    assert.ok(chart.length/piece.duration>5,piece.id+': not fast enough');
+  }
+});
+

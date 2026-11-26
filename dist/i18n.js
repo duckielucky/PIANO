@@ -1,5 +1,10 @@
 export const messages = {
   en: {
+    challenge: "CHALLENGE", challengeHint: "Every note of the score. Fastest notes, tightest timing.", challengeCategory: "CHALLENGE · PIANO", challengeIntro: "Beethoven, every note of both hands. Very fast, judged to ±45 ms.", beethoven: "Beethoven",
+    topScoresFor: "TOP SCORES · {difficulty}", seeAll: "SEE ALL", yourBestHere: "Your best: {score} · #{rank} of {people}", notRankedHere: "Play this level to get on the board.", verified: "Registered account",
+    onePlay: '1 play', onePlayer: '1 player', playersCount: '{n} players',
+    rankSkipped: 'This game wasn’t added to the rankings (too quick after the last one).',
+    rankings: "RANKINGS", playedBy: "{players} players · {plays} plays", noPlaysYet: "No plays yet", scoreBonus: "×{n} SCORE", rankNameLabel: "Your name for the rankings", rankNamePlaceholder: "e.g. Viper", joinRanking: "JOIN", rankSending: "Sending your score to the rankings…", rankOffline: "Rankings are unavailable right now.", rankLine: "#{rank} of {players} players on {difficulty}", rankNotBest: "your best counts", rankSongs: "SONGS", rankPlayers: "PLAYERS", rankMe: "ME", loading: "Loading…", topScore: "TOP SCORE", you: "YOU", playsCount: "{n} plays", noPlaysYetLevel: "Nobody has played this level yet. Be the first!", recentPlays: "RECENT PLAYS", rankPlayersNote: "Total of each player’s best score on every song and level.", songsPlayed: "{n} charts", save: "SAVE", myRank: "You are #{rank} of {players} players · {total} total", myHistory: "MY HISTORY", noHistory: "Finish a song to see your history here.",
     title: 'VIPERMIX — Find your rhythm',
     description: 'VIPERMIX is a rhythm game on real songs: tap blue notes and hold purple notes to the beat. Play in English or Chinese.',
     game: 'VIPERMIX rhythm game', home: 'VIPERMIX home', liveScore: 'Live score',
@@ -39,6 +44,11 @@ export const messages = {
     weakBeat: 'Soft or changing beat — using a relaxed rhythm chart.',
   },
   zh: {
+    challenge: "挑战", challengeHint: "乐谱上的每一个音。最快的音符，最严格的判定。", challengeCategory: "挑战 · 钢琴", challengeIntro: "贝多芬，双手的每一个音。极快，判定精确到 ±45 毫秒。", beethoven: "贝多芬",
+    topScoresFor: "最高分 · {difficulty}", seeAll: "查看全部", yourBestHere: "你的最高分：{score} · 第 {rank} 名（共 {people} 人）", notRankedHere: "玩这个难度就能上榜。", verified: "已注册账户",
+    onePlay: '1 次', onePlayer: '1 位玩家', playersCount: '{n} 位玩家',
+    rankSkipped: '这局没有计入排行榜（离上一局太近）。',
+    rankings: "排行榜", playedBy: "{players} 位玩家 · {plays} 次游玩", noPlaysYet: "还没有人玩过", scoreBonus: "得分 ×{n}", rankNameLabel: "你的排行榜名字", rankNamePlaceholder: "例如 Viper", joinRanking: "加入", rankSending: "正在提交到排行榜…", rankOffline: "排行榜暂时无法使用。", rankLine: "{difficulty} 第 {rank} 名（共 {players} 位玩家）", rankNotBest: "以你的最高分计算", rankSongs: "歌曲", rankPlayers: "玩家", rankMe: "我的", loading: "加载中…", topScore: "最高分", you: "你", playsCount: "{n} 次", noPlaysYetLevel: "这个难度还没有人玩过，来当第一名吧！", recentPlays: "最近游玩", rankPlayersNote: "每位玩家在每首歌每个难度的最高分总和。", songsPlayed: "{n} 个谱面", save: "保存", myRank: "你排第 {rank} 名（共 {players} 位玩家）· 总分 {total}", myHistory: "我的记录", noHistory: "完成一首歌后，这里会显示你的记录。",
     title: 'VIPERMIX — 跟随节奏',
     description: 'VIPERMIX 是跟着真实歌曲节拍玩的音乐游戏：轻点蓝色音符，长按紫色音符。支持中文和英文。',
     game: 'VIPERMIX 音乐节奏游戏', home: 'VIPERMIX 首页', liveScore: '实时得分',

@@ -3,3 +3,5 @@
 node_modules/
 artifacts/
 *.tar.gz
+.wrangler/
+.dev.vars

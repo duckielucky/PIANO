@@ -1,0 +1,9 @@
+# VIPERMIX on Cloudflare Pages (project "piano"). The rankings live in the D1 database below.
+name = "piano"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-06-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vipermix-rankings"
+database_id = "19da4845-b636-445c-bd95-551439cfe76f"
