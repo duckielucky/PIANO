@@ -234,8 +234,8 @@ function setTrack(next){
 let regularDifficulty='easy';
 function fitDifficulty(){const levels=levelsFor(track);setDifficulty(levels.includes(difficulty)?difficulty:track.classical?'challenge':regularDifficulty);}
 function setDifficulty(value){if(value!=='challenge')regularDifficulty=value;difficulty=value;$('#energyLabel').textContent=t(value==='easy'?'noFail':'energy');$('#difficultyLabel').textContent=t(value);$('.energy').hidden=value==='easy';document.querySelectorAll('[data-difficulty]').forEach(b=>{const active=b.dataset.difficulty===value;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});$('#best').textContent=format(readBest());}
-let road=.79;   // how far down the screen the road runs to the line (upright phones: further, see resize)
-function resize(){const r=stage.getBoundingClientRect();width=r.width;height=r.height;road=height>width*1.35?.845:.79;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);scenery=null;}
+let road=.74;   // how far down the screen the road runs to the line (upright phones: further, see resize). Raised a bit on 2026-11-27 so the pads sit off the bottom edge.
+function resize(){const r=stage.getBoundingClientRect();width=r.width;height=r.height;road=height>width*1.35?.78:.74;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);scenery=null;}
 new ResizeObserver(resize).observe(stage);
 
 // Perspective projection adapts to the available landscape or fallback stage.
