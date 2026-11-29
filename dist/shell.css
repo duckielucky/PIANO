@@ -1,45 +1,45 @@
 /* The page around the design screens: from design/vipermix-prototype.html (its reviewer menu left out),
    plus the one dialog the design has no screen for (your name on the boards). */
-html,body{margin:0;height:100%;background:#07040f;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
-body{font-family:'PingFang SC','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif;color:#faf8ff}
-a{color:#c898ff}a:hover{color:#e3c8ff}
+html,body{margin:0;height:100%;background:#000000;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;color:#f5f5f7}
+a{color:#7d7aff}a:hover{color:#b4b3ff}
 #root{position:fixed;inset:0;overflow:hidden}
 .layer{position:absolute;inset:0;transition:opacity .24s ease,transform .24s ease}
 .layer.enter{opacity:0;transform:scale(.985)}
 .layer.leave{opacity:0;transform:scale(1.01);pointer-events:none}
 .frame{position:absolute;left:50%;top:50%;transform-origin:50% 50%;overflow:hidden}
-.frame.windowed{box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 0 1px rgba(200,152,255,.22)}
+.frame.windowed{box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,0.12)}
 #bg{position:fixed;inset:0;width:100%;height:100%;display:block}
 .frame a,.frame button{transition:filter .15s ease,transform .12s ease;cursor:pointer;touch-action:manipulation}
 .frame a:hover,.frame button:hover{filter:brightness(1.18)}
 .frame a:active,.frame button:active{transform:scale(.97)}
-.frame a:focus-visible,.frame button:focus-visible,.frame input:focus-visible{outline:2px solid #c898ff;outline-offset:2px}
-#keys{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:18;display:none;gap:8px;font:12px 'PingFang SC','Noto Sans SC',system-ui,sans-serif;color:#aaa0c1;pointer-events:none}
-#keys span{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 5px;border-radius:15px;background:rgba(28,18,52,.85);border:1px solid rgba(200,152,255,.18)}
-#keys b{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:6px;background:#241743;border:1px solid rgba(200,152,255,.35);font:700 10px 'JetBrains Mono',ui-monospace,monospace;color:#faf8ff}
+.frame a:focus-visible,.frame button:focus-visible,.frame input:focus-visible{outline:2px solid #7d7aff;outline-offset:2px}
+#keys{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:18;display:none;gap:8px;font:12px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;color:#a1a1a6;pointer-events:none}
+#keys span{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 5px;border-radius:15px;background:rgba(28,28,30,.85);border:1px solid rgba(255,255,255,0.1)}
+#keys b{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:6px;background:#2c2c2e;border:1px solid rgba(255,255,255,0.19);font:700 10px ui-monospace,'SF Mono',Menlo,monospace;color:#f5f5f7}
 body.desk.roomy #keys{display:flex}
 body.playing #keys{display:none!important}
-.gbox{position:absolute;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#120a24}
+.gbox{position:absolute;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#000000}
 .gbox canvas{display:block}
-.gbtn{position:absolute;z-index:2;width:44px;height:44px;border-radius:22px;border:1px solid rgba(200,152,255,.3);background:rgba(28,18,52,.8);color:#faf8ff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
-.gbtn.main{border-color:rgba(200,152,255,.6);background:rgba(156,90,247,.25)}
-.overlay{position:absolute;inset:0;z-index:5;opacity:0;transition:opacity .18s ease;background:rgba(8,4,18,.62)}
+.gbtn{position:absolute;z-index:2;width:44px;height:44px;border-radius:22px;border:1px solid rgba(255,255,255,0.17);background:rgba(28,28,30,.8);color:#f5f5f7;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.gbtn.main{border-color:rgba(125,122,255,.6);background:rgba(94,92,230,.25)}
+.overlay{position:absolute;inset:0;z-index:5;opacity:0;transition:opacity .18s ease;background:rgba(0,0,0,.62)}
 .overlay.in{opacity:1}
-.overlay.port{background:rgba(8,4,18,.9)}
+.overlay.port{background:rgba(0,0,0,.9)}
 .overlay .frame>div:first-child{background:transparent!important}
 .overlay .dc-Stage{display:none}
-#toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:30;max-width:calc(100% - 60px);padding:9px 16px;border-radius:20px;background:rgba(18,10,36,.92);border:1px solid rgba(200,152,255,.3);color:#faf8ff;font:13px 'PingFang SC','Noto Sans SC',system-ui,sans-serif;text-align:center;transition:opacity .3s;pointer-events:none;opacity:0}
+#toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:30;max-width:calc(100% - 60px);padding:9px 16px;border-radius:20px;background:rgba(22,22,24,.92);border:1px solid rgba(255,255,255,0.17);color:#f5f5f7;font:13px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;text-align:center;transition:opacity .3s;pointer-events:none;opacity:0}
 body.playing:not(.paused) #toast{display:none}
 /* Your name on the boards (asked once, after your first finished song) */
-.ask{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(8,4,18,.72)}
-.ask-card{width:min(360px,100%);box-sizing:border-box;padding:22px;border-radius:22px;background:linear-gradient(180deg,#1c1234,#140c28);border:1px solid rgba(200,152,255,.3);box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:12px}
+.ask{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.72)}
+.ask-card{width:min(360px,100%);box-sizing:border-box;padding:22px;border-radius:22px;background:#1c1c1e;border:1px solid rgba(255,255,255,0.17);box-shadow:0 30px 80px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:12px}
 .ask-card h2{margin:0;font-size:19px;font-weight:800;text-wrap:balance}
-.ask-card p{margin:0;font-size:13px;line-height:1.6;color:#aaa0c1}
-.ask-card input{height:46px;border-radius:14px;border:1px solid rgba(200,152,255,.3);background:rgba(12,7,26,.7);color:#faf8ff;font:inherit;font-size:15px;padding:0 14px;outline:none}
-.ask-card input:focus{border-color:#c898ff}
+.ask-card p{margin:0;font-size:13px;line-height:1.6;color:#a1a1a6}
+.ask-card input{height:46px;border-radius:14px;border:1px solid rgba(255,255,255,0.17);background:rgba(0,0,0,.7);color:#f5f5f7;font:inherit;font-size:15px;padding:0 14px;outline:none}
+.ask-card input:focus{border-color:#7d7aff}
 .ask-row{display:flex;gap:10px;margin-top:4px}
 .ask-row button{flex:1;height:46px;border-radius:23px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
-.ask-skip{border:1px solid rgba(200,152,255,.28);background:rgba(18,10,36,.6);color:#faf8ff}
-.ask-go{border:0;background:linear-gradient(90deg,#8b46f0,#3b6fe8);color:#fff}
-.ask-row button:focus-visible{outline:2px solid #c898ff;outline-offset:2px}
+.ask-skip{border:1px solid rgba(255,255,255,0.15);background:rgba(22,22,24,.6);color:#f5f5f7}
+.ask-go{border:0;background:#5e5ce6;color:#fff}
+.ask-row button:focus-visible{outline:2px solid #7d7aff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.layer,.overlay,#toast{transition:none}}

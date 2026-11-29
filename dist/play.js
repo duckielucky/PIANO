@@ -20,9 +20,11 @@ export function createGame(env) {
     // CHALLENGE · PIANO (Beethoven, the whole score): the tightest timing.
     challenge: { label: T('挑战'), A: 1.25, win: [0.045, 0.075, 0.1], lose: 5, gain: 1.2 }
   };
-  var F_MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
-  var F_DISP = 'Unbounded, "PingFang SC", system-ui, sans-serif';
-  var F_UI = '"PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
+  // the system face everywhere (SF Pro on Apple devices); canvas text has no tabular figures, so numbers
+  // that tick (score, timer) use the rounded system face's digits, which are close to fixed width already
+  var F_UI = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif';
+  var F_DISP = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", system-ui, sans-serif';
+  var F_MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
   function rng(seed){ var s = (seed >>> 0) || 1; return function(){ s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   function hash(str){ var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -198,30 +200,27 @@ export function createGame(env) {
   function drawStatic(){
     var w = L.w, h = L.h, u = L.u, c = sx;
     sc.width = cv.width; sc.height = cv.height; c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#150927'); g.addColorStop(0.55, '#120a24'); g.addColorStop(1, '#100a21'); c.fillStyle = g; c.fillRect(0, 0, w, h);
-    var r = rng(7); c.fillStyle = '#faf8ff';
-    for (var i = 0; i < 46; i++) { var x = r() * w, y = r() * h * 0.6, rad = (0.5 + r() * 0.9) * u; c.globalAlpha = 0.12 + r() * 0.45; c.beginPath(); c.arc(x, y, rad, 0, 6.2832); c.fill(); }
-    c.globalAlpha = 1; c.strokeStyle = 'rgba(200,152,255,0.07)'; c.lineWidth = 1;
+    var g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#000000'); g.addColorStop(0.55, '#000000'); g.addColorStop(1, '#000000'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(255,255,255,0.04)'; c.lineWidth = 1;
     [1, 0.75, 0.55, 0.38, 0.24, 0.12, 0.03].forEach(function(z){ var y = yAt(z); c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); });
     for (var j = -7; j <= 7; j++) { if (Math.abs(j) <= 2) continue; var xb = L.cx + j * L.nearW * 0.5, tt = (L.farY - L.vpY) / (h - L.vpY); c.beginPath(); c.moveTo(L.cx + (xb - L.cx) * tt, L.farY); c.lineTo(xb, h); c.stroke(); }
-    c.save(); c.translate(L.cx, L.farY); c.scale(1, 0.2); var rg = c.createRadialGradient(0, 0, 0, 0, 0, L.nearW * 0.65); rg.addColorStop(0, 'rgba(156,90,247,0.32)'); rg.addColorStop(1, 'rgba(156,90,247,0)'); c.fillStyle = rg; c.beginPath(); c.arc(0, 0, L.nearW * 0.65, 0, 6.2832); c.fill(); c.restore();
     var zb = -0.035, yb = yAt(zb);
-    var tg = c.createLinearGradient(0, L.farY, 0, yb); tg.addColorStop(0, 'rgba(28,18,52,0)'); tg.addColorStop(0.45, 'rgba(28,18,52,0.6)'); tg.addColorStop(1, 'rgba(36,23,67,0.96)'); c.fillStyle = tg;
+    var tg = c.createLinearGradient(0, L.farY, 0, yb); tg.addColorStop(0, 'rgba(28,28,30,0)'); tg.addColorStop(0.45, 'rgba(28,28,30,0.6)'); tg.addColorStop(1, 'rgba(44,44,46,0.96)'); c.fillStyle = tg;
     quad(c, laneX(1, 0), L.farY, laneX(1, 4), L.farY, laneX(zb, 4), yb, laneX(zb, 0), yb); c.fill();
-    c.strokeStyle = 'rgba(200,152,255,0.16)'; c.lineWidth = 1;
+    c.strokeStyle = 'rgba(255,255,255,0.09)'; c.lineWidth = 1;
     for (var k = 1; k < 4; k++) { c.beginPath(); c.moveTo(laneX(1, k), L.farY); c.lineTo(laneX(zb, k), yb); c.stroke(); }
-    c.strokeStyle = 'rgba(200,152,255,0.45)'; c.lineWidth = 1.5;
+    c.strokeStyle = 'rgba(125,122,255,0.45)'; c.lineWidth = 1.5;
     [0, 4].forEach(function(k2){ c.beginPath(); c.moveTo(laneX(1, k2), L.farY); c.lineTo(laneX(zb, k2), yb); c.stroke(); });
-    var fh = (L.lineY - L.farY) * 0.26, fg = c.createLinearGradient(0, L.farY, 0, L.farY + fh); fg.addColorStop(0, 'rgba(21,9,39,0.95)'); fg.addColorStop(1, 'rgba(21,9,39,0)');
+    var fh = (L.lineY - L.farY) * 0.26, fg = c.createLinearGradient(0, L.farY, 0, L.farY + fh); fg.addColorStop(0, 'rgba(0,0,0,0.95)'); fg.addColorStop(1, 'rgba(0,0,0,0)');
     c.save(); quad(c, laneX(1, 0), L.farY, laneX(1, 4), L.farY, laneX(zb, 4), yb, laneX(zb, 0), yb); c.clip(); c.fillStyle = fg; c.fillRect(L.cx - L.nearW, L.farY, L.nearW * 2, fh); c.restore();
     for (var p = 0; p < 4; p++) {
       var px = padX(p);
-      rr(c, px, L.padTop, L.padW, L.padH, 12 * u); c.fillStyle = 'rgba(28,18,52,0.92)'; c.fill(); c.strokeStyle = 'rgba(200,152,255,0.2)'; c.lineWidth = 1; c.stroke();
-      if (!TOUCH) { c.fillStyle = '#8f86a8'; c.font = '700 ' + Math.round(15 * u) + 'px ' + F_MONO; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(keymap[p] || '', px + L.padW / 2, L.padTop + L.padH / 2); }
-      else { c.globalAlpha = 0.5; c.fillStyle = '#8f86a8'; rr(c, px + L.padW / 2 - 12 * u, L.padTop + L.padH / 2 - 2 * u, 24 * u, 4 * u, 2 * u); c.fill(); c.globalAlpha = 1; }
+      rr(c, px, L.padTop, L.padW, L.padH, 12 * u); c.fillStyle = 'rgba(28,28,30,0.92)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,0.11)'; c.lineWidth = 1; c.stroke();
+      if (!TOUCH) { c.fillStyle = '#86868b'; c.font = '700 ' + Math.round(15 * u) + 'px ' + F_MONO; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(keymap[p] || '', px + L.padW / 2, L.padTop + L.padH / 2); }
+      else { c.globalAlpha = 0.5; c.fillStyle = '#86868b'; rr(c, px + L.padW / 2 - 12 * u, L.padTop + L.padH / 2 - 2 * u, 24 * u, 4 * u, 2 * u); c.fill(); c.globalAlpha = 1; }
     }
     c.textBaseline = 'alphabetic';
-    if (!TOUCH && !L.port && L.padTop + L.padH + 26 * u < h) { c.fillStyle = '#8f86a8'; c.font = '500 ' + Math.round(11 * u) + 'px ' + F_UI; c.textAlign = 'center'; c.fillText(keymap.join(' ') + T(' 打 · Esc 暂停 · 鼠标点按键垫也行'), L.cx, L.padTop + L.padH + 20 * u); }
+    if (!TOUCH && !L.port && L.padTop + L.padH + 26 * u < h) { c.fillStyle = '#86868b'; c.font = '500 ' + Math.round(11 * u) + 'px ' + F_UI; c.textAlign = 'center'; c.fillText(keymap.join(' ') + T(' 打 · Esc 暂停 · 鼠标点按键垫也行'), L.cx, L.padTop + L.padH + 20 * u); }
   }
 
   function resize(){
@@ -315,21 +314,21 @@ export function createGame(env) {
   function releaseAll(){ ptrLane = {}; for (var l = 0; l < 4; l++) { pressed[l] = 0; if (holdBy[l]) { holdBy[l].holding = false; holdBy[l].waitRepress = true; holdBy[l] = null; } } }
 
   /* ---- scoring ---- */
-  var JT = [[T('完美'), '#c898ff'], [T('出色'), '#79b8ff'], [T('不错'), '#b6a1ff'], [T('错过'), '#ff7b9f']];
-  function setCheer(text, sub, color){ cheer = { text: text, sub: sub, color: color || '#c898ff', at: performance.now() }; }
+  var JT = [[T('完美'), '#7d7aff'], [T('出色'), '#409cff'], [T('不错'), '#7d7aff'], [T('错过'), '#ff375f']];
+  function setCheer(text, sub, color){ cheer = { text: text, sub: sub, color: color || '#7d7aff', at: performance.now() }; }
   function judge(n, j, delta){
     n.judged = true; n.res = j; st.judged++;
     if (j === 0) st.p++; else if (j === 1) st.g++; else st.gd++;
     n.pts = Math.round([1000, 700, 400][j] * unit); st.score += n.pts; st.combo++; comboBump = performance.now();
     if (st.combo > st.maxCombo) st.maxCombo = st.combo;
     st.mstreak = 0; st.pstreak = j === 0 ? st.pstreak + 1 : 0;
-    if (D.gain) { st.energy = Math.min(100, st.energy + D.gain); if (st.low && st.energy >= 50) { st.low = false; setCheer(T('完美逆袭！'), T('能量回到 50%'), '#79b8ff'); } }
+    if (D.gain) { st.energy = Math.min(100, st.energy + D.gain); if (st.low && st.energy >= 50) { st.low = false; setCheer(T('完美逆袭！'), T('能量回到 50%'), '#409cff'); } }
     pops[n.lane] = { text: JT[j][0], sub: j > 0 ? (delta < 0 ? T('早了') : T('晚了')) : '', color: JT[j][1], at: performance.now() };
     spawn(n.lane, j === 0); hitSound(j === 0);
     var c = st.combo, names = { 10: T('漂亮！'), 25: T('太棒了！'), 50: T('超厉害！'), 100: T('神了！'), 150: T('手感火热！') };
-    if (names[c]) setCheer(names[c], c + T(' 连击'), c >= 100 ? '#ffc27a' : '#c898ff');
-    else if (c >= 200 && c % 100 === 0) setCheer(T('势不可挡！'), c + T(' 连击'), '#ffc27a');
-    else if (st.pstreak >= 20 && st.pstreak % 20 === 0) setCheer(T('丝滑！'), T('连续 ') + st.pstreak + T(' 个完美'), '#e58cff');
+    if (names[c]) setCheer(names[c], c + T(' 连击'), c >= 100 ? '#ff9f0a' : '#7d7aff');
+    else if (c >= 200 && c % 100 === 0) setCheer(T('势不可挡！'), c + T(' 连击'), '#ff9f0a');
+    else if (st.pstreak >= 20 && st.pstreak % 20 === 0) setCheer(T('丝滑！'), T('连续 ') + st.pstreak + T(' 个完美'), '#bf5af2');
   }
   function loseEnergy(){
     if (!D.lose) return;
@@ -339,21 +338,21 @@ export function createGame(env) {
   }
   function miss(n){
     n.judged = true; n.res = 3; if (n.type === 'hold') n.broken = true; st.judged++; st.m++; st.combo = 0; st.pstreak = 0; st.mstreak++;
-    flash[n.lane] = 1; pops[n.lane] = { text: T('错过'), sub: '', color: '#ff7b9f', at: performance.now() };
-    if (st.mstreak === 4) setCheer(T('加油！'), T('稳住，跟着鼓点'), '#ff9fb6');
+    flash[n.lane] = 1; pops[n.lane] = { text: T('错过'), sub: '', color: '#ff375f', at: performance.now() };
+    if (st.mstreak === 4) setCheer(T('加油！'), T('稳住，跟着鼓点'), '#ff8aa0');
     loseEnergy();
   }
   function breakHold(h){
     h.broken = true; h.done = true;
     if (h.res != null && h.res < 3) { if (h.res === 0) st.p--; else if (h.res === 1) st.g--; else st.gd--; st.score -= (h.pts || 0); st.m++; h.res = 3; }
     st.combo = 0; st.pstreak = 0; flash[h.lane] = 1;
-    pops[h.lane] = { text: T('错过'), sub: T('松早了'), color: '#ff7b9f', at: performance.now() };
+    pops[h.lane] = { text: T('错过'), sub: T('松早了'), color: '#ff375f', at: performance.now() };
     loseEnergy();
   }
   function spawn(l, perfect){
     var x = L.cx - L.nearW / 2 + (l + 0.5) * L.nearW / 4, y = L.lineY, n = REDUCED ? 0 : perfect ? 12 : 6;
-    for (var i = 0; i < n; i++) { var ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.8, sp = (60 + Math.random() * 110) * L.u; particles.push({ x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: perfect ? 0.38 : 0.3, age: 0, r: (1 + Math.random() * 2) * L.u, c: perfect ? '#e3c8ff' : '#bcdcff' }); }
-    rings.push({ x: x, y: y, age: 0, life: 0.28, c: perfect ? '#e3c8ff' : '#bcdcff', w: L.nearW / 4 });
+    for (var i = 0; i < n; i++) { var ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.8, sp = (60 + Math.random() * 110) * L.u; particles.push({ x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: perfect ? 0.38 : 0.3, age: 0, r: (1 + Math.random() * 2) * L.u, c: perfect ? '#b4b3ff' : '#a8d1ff' }); }
+    rings.push({ x: x, y: y, age: 0, life: 0.28, c: perfect ? '#b4b3ff' : '#a8d1ff', w: L.nearW / 4 });
     if (particles.length > 260) particles.splice(0, particles.length - 260);
   }
   function chaseLead(){ return st.score - cfg.target.score * (st.judged / Math.max(1, notes.length)); }
@@ -390,10 +389,10 @@ export function createGame(env) {
     while (nIdx < notes.length && notes[nIdx].judged) nIdx++;
     for (var l = 0; l < 4; l++) { var h = holdBy[l]; if (h && !h.done && t >= h.end) { h.done = true; spawn(l, true); } }
     if (t > grace) for (var k = Math.max(0, nIdx - 40); k < notes.length && notes[k].t < t + 1; k++) { var w = notes[k]; if (w.waitRepress && !w.done) { w.waitRepress = false; if (t < w.end - 0.15) breakHold(w); else w.done = true; } }
-    if (!climaxShown && t >= climaxT) { climaxShown = true; setCheer(T('高潮来了！'), T('音符更密 · 双押变多'), '#ffc27a'); }
+    if (!climaxShown && t >= climaxT) { climaxShown = true; setCheer(T('高潮来了！'), T('音符更密 · 双押变多'), '#ff9f0a'); }
     if (cfg.target && st.judged > notes.length * 0.12) {
       var ld = chaseLead(), sgn = ld >= 0 ? 1 : -1;
-      if (leadState && sgn !== leadState && performance.now() - lastFlip > 2500) { lastFlip = performance.now(); if (sgn > 0) setCheer(T('反超 ') + cfg.target.name + '！', T('保持住'), '#ffc27a'); else setCheer(T('被 ') + cfg.target.name + T(' 追上了'), T('稳住，追回来'), '#ff9fb6'); }
+      if (leadState && sgn !== leadState && performance.now() - lastFlip > 2500) { lastFlip = performance.now(); if (sgn > 0) setCheer(T('反超 ') + cfg.target.name + '！', T('保持住'), '#ff9f0a'); else setCheer(T('被 ') + cfg.target.name + T(' 追上了'), T('稳住，追回来'), '#ff8aa0'); }
       leadState = sgn;
     }
     if (t > endT) finish();
@@ -423,7 +422,7 @@ export function createGame(env) {
     var c = cx, u = L.u, A = D.A;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.drawImage(sc, 0, 0, L.w, L.h);
-    var combo = st.combo, fever = t >= climaxT && t < climaxEnd, lineC = combo >= 100 || fever ? '#ffc27a' : combo >= 50 ? '#e58cff' : '#c898ff';
+    var combo = st.combo, fever = t >= climaxT && t < climaxEnd, lineC = combo >= 100 || fever ? '#ff9f0a' : combo >= 50 ? '#bf5af2' : '#7d7aff';
     var approach = [0, 0, 0, 0];
     for (var a = nIdx; a < notes.length; a++) { var an = notes[a]; if (an.t - t > beat) break; if (!an.judged && an.t >= t - 0.05) approach[an.lane] = 1; }
     for (var l = 0; l < 4; l++) {
@@ -432,8 +431,8 @@ export function createGame(env) {
       else if (approach[l]) laneGlow(c, l, '121,184,255', 0.12);
       if (flash[l] > 0) laneGlow(c, l, '255,123,159', 0.38 * flash[l]);
     }
-    if (fever) { var fg = c.createLinearGradient(0, L.farY, 0, L.lineY); fg.addColorStop(0, 'rgba(255,194,122,0)'); fg.addColorStop(1, 'rgba(255,194,122,0.16)'); c.fillStyle = fg; quad(c, laneX(1, 0), L.farY, laneX(1, 4), L.farY, laneX(-0.035, 4), yAt(-0.035), laneX(-0.035, 0), yAt(-0.035)); c.fill(); }
-    if (combo >= 100 || fever) { c.strokeStyle = 'rgba(255,194,122,0.6)'; c.lineWidth = 2 * u; [0, 4].forEach(function(k){ c.beginPath(); c.moveTo(laneX(1, k), L.farY); c.lineTo(laneX(-0.035, k), yAt(-0.035)); c.stroke(); }); }
+    if (fever) { var fg = c.createLinearGradient(0, L.farY, 0, L.lineY); fg.addColorStop(0, 'rgba(255,159,10,0)'); fg.addColorStop(1, 'rgba(255,159,10,0.16)'); c.fillStyle = fg; quad(c, laneX(1, 0), L.farY, laneX(1, 4), L.farY, laneX(-0.035, 4), yAt(-0.035), laneX(-0.035, 0), yAt(-0.035)); c.fill(); }
+    if (combo >= 100 || fever) { c.strokeStyle = 'rgba(255,159,10,0.6)'; c.lineWidth = 2 * u; [0, 4].forEach(function(k){ c.beginPath(); c.moveTo(laneX(1, k), L.farY); c.lineTo(laneX(-0.035, k), yAt(-0.035)); c.stroke(); }); }
     // notes (far to near)
     while (drawStart < notes.length && t - (notes[drawStart].end || notes[drawStart].t) > 0.5) drawStart++;
     var vis = [];
@@ -447,21 +446,21 @@ export function createGame(env) {
         if (zt > zh) {
           var yT = yAt(zt), yB = yAt(zh), sT = sAt(zt), sB = sAt(zh);
           var lT = laneX(zt, nn.lane), lB = laneX(zh, nn.lane), wT = L.nearW * sT / 4, wB = L.nearW * sB / 4;
-          c.fillStyle = nn.broken ? 'rgba(172,136,255,0.12)' : 'rgba(172,136,255,0.32)'; c.strokeStyle = nn.broken ? 'rgba(172,136,255,0.3)' : 'rgba(172,136,255,0.85)'; c.lineWidth = 1.2;
+          c.fillStyle = nn.broken ? 'rgba(125,122,255,0.12)' : 'rgba(125,122,255,0.32)'; c.strokeStyle = nn.broken ? 'rgba(125,122,255,0.3)' : 'rgba(125,122,255,0.85)'; c.lineWidth = 1.2;
           quad(c, lT + wT * 0.12, yT, lT + wT * 0.88, yT, lB + wB * 0.88, yB, lB + wB * 0.12, yB); c.fill(); c.stroke();
-          if ((nn.end - t) / A <= 1) { c.fillStyle = '#ac88ff'; c.globalAlpha = nn.broken ? 0.4 : 1; rr(c, lT + wT * 0.12, yT - 2.5 * sT * u, wT * 0.76, 5 * sT * u, 2); c.fill(); c.globalAlpha = 1; }
+          if ((nn.end - t) / A <= 1) { c.fillStyle = '#7d7aff'; c.globalAlpha = nn.broken ? 0.4 : 1; rr(c, lT + wT * 0.12, yT - 2.5 * sT * u, wT * 0.76, 5 * sT * u, 2); c.fill(); c.globalAlpha = 1; }
         }
-        if (!nn.judged && zz > -0.1) drawNoteRect(c, zz, nn.lane, '#ac88ff');
-        if (nn.holding) { var hx = L.cx - L.nearW / 2 + (nn.lane + 0.5) * L.nearW / 4; c.save(); c.translate(hx, L.lineY); c.scale(1, 0.25); c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 30); c.fillStyle = '#ac88ff'; c.beginPath(); c.arc(0, 0, L.nearW * 0.1, 0, 6.2832); c.fill(); c.restore(); c.globalAlpha = 1; }
+        if (!nn.judged && zz > -0.1) drawNoteRect(c, zz, nn.lane, '#7d7aff');
+        if (nn.holding) { var hx = L.cx - L.nearW / 2 + (nn.lane + 0.5) * L.nearW / 4; c.save(); c.translate(hx, L.lineY); c.scale(1, 0.25); c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 30); c.fillStyle = '#7d7aff'; c.beginPath(); c.arc(0, 0, L.nearW * 0.1, 0, 6.2832); c.fill(); c.restore(); c.globalAlpha = 1; }
         continue;
       }
       if (nn.judged) continue;
       if (nn.pair && !nn.pair.judged && nn.lane < nn.pair.lane) {
         var yy = yAt(zz), ss = sAt(zz), lwp = L.nearW * ss / 4;
-        c.strokeStyle = 'rgba(250,248,255,0.38)'; c.lineWidth = Math.max(1, 1.5 * ss * u);
+        c.strokeStyle = 'rgba(255,255,255,0.38)'; c.lineWidth = Math.max(1, 1.5 * ss * u);
         c.beginPath(); c.moveTo(laneX(zz, nn.lane) + lwp * 0.92, yy); c.lineTo(laneX(zz, nn.pair.lane) + lwp * 0.08, yy); c.stroke();
       }
-      drawNoteRect(c, zz, nn.lane, '#79b8ff');
+      drawNoteRect(c, zz, nn.lane, '#409cff');
     }
     // judgment line
     var ph = t > 0 ? (t % beat) / beat : 0, pulse = REDUCED ? 0.3 : Math.pow(1 - ph, 3);
@@ -474,12 +473,12 @@ export function createGame(env) {
     for (var p = 0; p < 4; p++) {
       if (!pressed[p] && !holdBy[p] && !approach[p]) continue;
       var px = padX(p); rr(c, px, L.padTop, L.padW, L.padH, 12 * u);
-      if (holdBy[p]) { c.fillStyle = 'rgba(172,136,255,0.3)'; c.fill(); c.strokeStyle = '#ac88ff'; c.lineWidth = 1.5; c.stroke(); }
-      else if (pressed[p]) { c.fillStyle = 'rgba(200,152,255,0.24)'; c.fill(); c.strokeStyle = '#e3c8ff'; c.lineWidth = 1.5; c.stroke(); }
-      else { c.strokeStyle = 'rgba(121,184,255,0.55)'; c.lineWidth = 1.2; c.stroke(); }
+      if (holdBy[p]) { c.fillStyle = 'rgba(125,122,255,0.3)'; c.fill(); c.strokeStyle = '#7d7aff'; c.lineWidth = 1.5; c.stroke(); }
+      else if (pressed[p]) { c.fillStyle = 'rgba(255,255,255,0.13)'; c.fill(); c.strokeStyle = '#b4b3ff'; c.lineWidth = 1.5; c.stroke(); }
+      else { c.strokeStyle = 'rgba(64,156,255,0.55)'; c.lineWidth = 1.2; c.stroke(); }
       if (pressed[p] || holdBy[p]) {
-        if (!TOUCH) { c.fillStyle = '#faf8ff'; c.font = '700 ' + Math.round(15 * u) + 'px ' + F_MONO; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(keymap[p] || '', px + L.padW / 2, L.padTop + L.padH / 2); c.textBaseline = 'alphabetic'; }
-        else { c.fillStyle = '#faf8ff'; rr(c, px + L.padW / 2 - 12 * u, L.padTop + L.padH / 2 - 2 * u, 24 * u, 4 * u, 2 * u); c.fill(); }
+        if (!TOUCH) { c.fillStyle = '#f5f5f7'; c.font = '700 ' + Math.round(15 * u) + 'px ' + F_MONO; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(keymap[p] || '', px + L.padW / 2, L.padTop + L.padH / 2); c.textBaseline = 'alphabetic'; }
+        else { c.fillStyle = '#f5f5f7'; rr(c, px + L.padW / 2 - 12 * u, L.padTop + L.padH / 2 - 2 * u, 24 * u, 4 * u, 2 * u); c.fill(); }
       }
     }
     // fx
@@ -492,8 +491,8 @@ export function createGame(env) {
       var sc2 = age < 0.09 && !REDUCED ? 1.3 - 0.3 * (age / 0.09) : 1, al = age < 0.36 ? 1 : 1 - (age - 0.36) / 0.2, rise = age > 0.36 && !REDUCED ? (age - 0.36) / 0.2 * 10 * u : 0;
       var jx = L.cx - L.nearW / 2 + (jl + 0.5) * L.nearW / 4, jy = L.lineY - 40 * u - rise;
       c.save(); c.translate(jx, jy); c.scale(sc2, sc2); c.globalAlpha = al; c.textAlign = 'center';
-      c.font = '800 ' + Math.round(20 * u) + 'px ' + F_UI; c.fillStyle = '#120a24'; c.fillText(pp.text, 0, 2 * u); c.fillStyle = pp.color; c.fillText(pp.text, 0, 0);
-      if (pp.sub) { c.font = '700 ' + Math.round(11 * u) + 'px ' + F_UI; c.fillStyle = '#e8e2f5'; c.fillText(pp.sub, 0, 15 * u); }
+      c.font = '800 ' + Math.round(20 * u) + 'px ' + F_UI; c.fillStyle = '#000000'; c.fillText(pp.text, 0, 2 * u); c.fillStyle = pp.color; c.fillText(pp.text, 0, 0);
+      if (pp.sub) { c.font = '700 ' + Math.round(11 * u) + 'px ' + F_UI; c.fillStyle = '#e5e5ea'; c.fillText(pp.sub, 0, 15 * u); }
       c.restore(); c.globalAlpha = 1;
     }
     drawHud(c, t, lineC);
@@ -501,25 +500,25 @@ export function createGame(env) {
     if (t < 3 * beat && !ended) {
       var idx = t < 0 ? -1 : Math.floor(t / beat), label = idx < 0 ? '' : String(3 - idx), f2 = t < 0 ? 0 : (t % beat) / beat, sz = REDUCED ? 1 : 1 + 0.4 * Math.max(0, 1 - f2 / 0.25);
       var ccy = (L.farY + L.lineY) / 2 - 10 * u;
-      c.strokeStyle = 'rgba(200,152,255,0.55)'; c.lineWidth = 2 * u; c.fillStyle = 'rgba(18,10,36,0.55)'; c.beginPath(); c.arc(L.cx, ccy, 66 * u, 0, 6.2832); c.fill(); c.stroke();
-      c.strokeStyle = 'rgba(200,152,255,0.18)'; c.lineWidth = 1; c.beginPath(); c.arc(L.cx, ccy, 84 * u, 0, 6.2832); c.stroke();
-      if (label) { c.save(); c.translate(L.cx, ccy); c.scale(sz, sz); txt(c, label, 0, 30 * u, '800 ' + Math.round(84 * u) + 'px ' + F_DISP, '#faf8ff', 'center'); c.restore(); }
-      else txt(c, T('准备'), L.cx, ccy + 8 * u, '800 ' + Math.round(22 * u) + 'px ' + F_UI, '#c898ff', 'center');
-      for (var bd = 0; bd < 3; bd++) { c.fillStyle = bd <= idx ? '#c898ff' : 'rgba(250,248,255,0.16)'; c.beginPath(); c.arc(L.cx - 14 * u + bd * 14 * u, ccy + 98 * u, 4 * u, 0, 6.2832); c.fill(); }
+      c.strokeStyle = 'rgba(125,122,255,0.55)'; c.lineWidth = 2 * u; c.fillStyle = 'rgba(22,22,24,0.55)'; c.beginPath(); c.arc(L.cx, ccy, 66 * u, 0, 6.2832); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,0.1)'; c.lineWidth = 1; c.beginPath(); c.arc(L.cx, ccy, 84 * u, 0, 6.2832); c.stroke();
+      if (label) { c.save(); c.translate(L.cx, ccy); c.scale(sz, sz); txt(c, label, 0, 30 * u, '800 ' + Math.round(84 * u) + 'px ' + F_DISP, '#f5f5f7', 'center'); c.restore(); }
+      else txt(c, T('准备'), L.cx, ccy + 8 * u, '800 ' + Math.round(22 * u) + 'px ' + F_UI, '#7d7aff', 'center');
+      for (var bd = 0; bd < 3; bd++) { c.fillStyle = bd <= idx ? '#7d7aff' : 'rgba(255,255,255,0.16)'; c.beginPath(); c.arc(L.cx - 14 * u + bd * 14 * u, ccy + 98 * u, 4 * u, 0, 6.2832); c.fill(); }
     }
-    if (ended && failAt) { var fa = Math.min(1, (nowMs - failAt) / 600); c.fillStyle = 'rgba(12,7,26,' + (0.6 * fa) + ')'; c.fillRect(0, 0, L.w, L.h); txt(c, T('能量耗尽'), L.cx, L.h / 2, '900 ' + Math.round(34 * u) + 'px ' + F_UI, '#ff7b9f', 'center', fa); }
-    else if (ended && fadeAt) { var fb = Math.min(1, (nowMs - fadeAt) / 900), won = cfg.target && st.score > cfg.target.score; txt(c, cfg.target ? (won ? T('超越了 ') + cfg.target.name + '！' : T('差一点超越 ') + cfg.target.name) : T('曲目完成'), L.cx, (L.farY + L.lineY) / 2, '900 ' + Math.round(30 * u) + 'px ' + F_UI, won ? '#ffc27a' : '#faf8ff', 'center', fb); }
+    if (ended && failAt) { var fa = Math.min(1, (nowMs - failAt) / 600); c.fillStyle = 'rgba(12,7,26,' + (0.6 * fa) + ')'; c.fillRect(0, 0, L.w, L.h); txt(c, T('能量耗尽'), L.cx, L.h / 2, '900 ' + Math.round(34 * u) + 'px ' + F_UI, '#ff375f', 'center', fa); }
+    else if (ended && fadeAt) { var fb = Math.min(1, (nowMs - fadeAt) / 900), won = cfg.target && st.score > cfg.target.score; txt(c, cfg.target ? (won ? T('超越了 ') + cfg.target.name + '！' : T('差一点超越 ') + cfg.target.name) : T('曲目完成'), L.cx, (L.farY + L.lineY) / 2, '900 ' + Math.round(30 * u) + 'px ' + F_UI, won ? '#ff9f0a' : '#f5f5f7', 'center', fb); }
   }
   function drawScore(c, x, y, size, align){
     var s = pad7(st.score), lead = (s.match(/^0*/) || [''])[0].slice(0, 6), rest = s.slice(lead.length);
     c.font = '700 ' + Math.round(size) + 'px ' + F_MONO;
-    if (align === 'right') { var wr = c.measureText(rest).width; txt(c, rest, x, y, c.font, '#faf8ff', 'right'); txt(c, lead, x - wr, y, c.font, '#8f86a8', 'right'); return; }
-    var wl = c.measureText(lead).width; txt(c, lead, x, y, c.font, '#8f86a8'); txt(c, rest, x + wl, y, c.font, '#faf8ff');
+    if (align === 'right') { var wr = c.measureText(rest).width; txt(c, rest, x, y, c.font, '#f5f5f7', 'right'); txt(c, lead, x - wr, y, c.font, '#86868b', 'right'); return; }
+    var wl = c.measureText(lead).width; txt(c, lead, x, y, c.font, '#86868b'); txt(c, rest, x + wl, y, c.font, '#f5f5f7');
   }
   function energyBar(c, x, y, w, h){
-    rr(c, x, y, w, h, h / 2); c.fillStyle = 'rgba(250,248,255,0.08)'; c.fill();
+    rr(c, x, y, w, h, h / 2); c.fillStyle = 'rgba(255,255,255,0.08)'; c.fill();
     var e = D.lose ? st.energy : 100, fw = Math.max(h, w * e / 100);
-    var g = c.createLinearGradient(x, 0, x + w, 0); if (e < 25) { g.addColorStop(0, '#ff7b9f'); g.addColorStop(1, '#ff9fb6'); } else { g.addColorStop(0, '#9c5af7'); g.addColorStop(1, '#447df4'); }
+    var g = c.createLinearGradient(x, 0, x + w, 0); if (e < 25) { g.addColorStop(0, '#ff375f'); g.addColorStop(1, '#ff8aa0'); } else { g.addColorStop(0, '#5e5ce6'); g.addColorStop(1, '#5e5ce6'); }
     rr(c, x, y, fw, h, h / 2); c.fillStyle = g; c.fill();
   }
   function drawCheer(c, x, y, size, align){
@@ -527,7 +526,7 @@ export function createGame(env) {
     var al = age < 1.0 ? 1 : 1 - (age - 1.0) / 0.4, sz = REDUCED ? 1 : age < 0.12 ? 0.8 + 0.26 * (age / 0.12) : age < 0.24 ? 1.06 - 0.06 * ((age - 0.12) / 0.12) : 1;
     c.save(); c.translate(x, y); c.scale(sz, sz);
     txt(c, cheer.text, 0, 0, '900 ' + Math.round(size) + 'px ' + F_UI, cheer.color, align, al);
-    txt(c, cheer.sub, 0, size * 0.75, '500 ' + Math.round(size * 0.45) + 'px ' + F_UI, '#aaa0c1', align, al);
+    txt(c, cheer.sub, 0, size * 0.75, '500 ' + Math.round(size * 0.45) + 'px ' + F_UI, '#a1a1a6', align, al);
     c.restore();
   }
   function drawHud(c, t, lineC){
@@ -537,70 +536,70 @@ export function createGame(env) {
     if (!L.port) {
       var top = 12 * u + 22 * u;
       c.font = '800 ' + Math.round(14 * u) + 'px ' + F_DISP; var vw = c.measureText('VIPER').width;
-      txt(c, 'VIPER', m, top + 5 * u, c.font, '#faf8ff'); txt(c, 'MIX', m + vw, top + 5 * u, c.font, '#a98bff');
+      txt(c, 'VIPER', m, top + 5 * u, c.font, '#f5f5f7'); txt(c, 'MIX', m + vw, top + 5 * u, c.font, '#7d7aff');
       m = L.hl;
       var y0 = 84 * u;
-      txt(c, T('得分'), m, y0, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#8f86a8');
+      txt(c, T('得分'), m, y0, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#86868b');
       drawScore(c, m, y0 + 28 * u, 26 * u);
       var bw = Math.min(160 * u, L.cx - L.nearW / 2 - m - 24 * u);
       if (cfg.target) {
         var ld = chaseLead(), ahead = ld >= 0;
-        txt(c, T('超越 ') + cfg.target.name, m, y0 + 52 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, '#ffc27a');
-        txt(c, pad7(cfg.target.score), m, y0 + 70 * u, '500 ' + Math.round(14 * u) + 'px ' + F_MONO, '#aaa0c1');
-        txt(c, (ahead ? T('领先 +') : T('落后 −')) + fmtN(ld), m + bw, y0 + 70 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, ahead ? '#79b8ff' : '#ff9fb6', 'right');
-        rr(c, m, y0 + 76 * u, bw, 3 * u, 1.5 * u); c.fillStyle = 'rgba(250,248,255,0.08)'; c.fill();
+        txt(c, T('超越 ') + cfg.target.name, m, y0 + 52 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, '#ff9f0a');
+        txt(c, pad7(cfg.target.score), m, y0 + 70 * u, '500 ' + Math.round(14 * u) + 'px ' + F_MONO, '#a1a1a6');
+        txt(c, (ahead ? T('领先 +') : T('落后 −')) + fmtN(ld), m + bw, y0 + 70 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, ahead ? '#409cff' : '#ff8aa0', 'right');
+        rr(c, m, y0 + 76 * u, bw, 3 * u, 1.5 * u); c.fillStyle = 'rgba(255,255,255,0.08)'; c.fill();
         var mine = Math.min(1, st.score / Math.max(1, cfg.target.score)), pace = Math.min(1, st.judged / Math.max(1, notes.length));
-        rr(c, m, y0 + 76 * u, Math.max(3 * u, bw * mine), 3 * u, 1.5 * u); c.fillStyle = ahead ? '#79b8ff' : '#c898ff'; c.fill();
-        c.fillStyle = '#ffc27a'; c.fillRect(m + bw * pace - 1, y0 + 73 * u, 2, 9 * u);
+        rr(c, m, y0 + 76 * u, Math.max(3 * u, bw * mine), 3 * u, 1.5 * u); c.fillStyle = ahead ? '#409cff' : '#7d7aff'; c.fill();
+        c.fillStyle = '#ff9f0a'; c.fillRect(m + bw * pace - 1, y0 + 73 * u, 2, 9 * u);
       } else {
-        txt(c, T('个人最佳 ↗'), m, y0 + 52 * u, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#8f86a8');
-        txt(c, pad7(Math.max(pb, ended ? st.score : 0)), m, y0 + 70 * u, '500 ' + Math.round(14 * u) + 'px ' + F_MONO, '#aaa0c1');
+        txt(c, T('个人最佳 ↗'), m, y0 + 52 * u, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#86868b');
+        txt(c, pad7(Math.max(pb, ended ? st.score : 0)), m, y0 + 70 * u, '500 ' + Math.round(14 * u) + 'px ' + F_MONO, '#a1a1a6');
       }
-      txt(c, D.lose ? T('能量') : T('无失败模式'), m, y0 + 98 * u, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#8f86a8');
-      txt(c, (D.lose ? Math.round(st.energy) : 100) + '%', m + bw, y0 + 98 * u, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#faf8ff', 'right');
+      txt(c, D.lose ? T('能量') : T('无失败模式'), m, y0 + 98 * u, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#86868b');
+      txt(c, (D.lose ? Math.round(st.energy) : 100) + '%', m + bw, y0 + 98 * u, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#f5f5f7', 'right');
       energyBar(c, m, y0 + 106 * u, bw, 8 * u);
-      txt(c, cfg.song, m, h - 34 * u, '700 ' + Math.round(13 * u) + 'px ' + F_UI, '#faf8ff');
-      txt(c, cfg.bpm + ' BPM · ' + mmss(t) + ' / ' + mmss(songLen), m, h - 18 * u, '500 ' + Math.round(10 * u) + 'px ' + F_MONO, '#aaa0c1');
+      txt(c, cfg.song, m, h - 34 * u, '700 ' + Math.round(13 * u) + 'px ' + F_UI, '#f5f5f7');
+      txt(c, cfg.bpm + ' BPM · ' + mmss(t) + ' / ' + mmss(songLen), m, h - 18 * u, '500 ' + Math.round(10 * u) + 'px ' + F_MONO, '#a1a1a6');
       var rx = L.hr;
       c.font = '500 ' + Math.round(11 * u) + 'px ' + F_MONO; var bpmw = c.measureText(cfg.bpm + ' BPM').width;
-      txt(c, cfg.bpm + ' BPM', rx, y0, c.font, '#aaa0c1', 'right');
-      txt(c, D.label, rx - bpmw - 14 * u, y0, '600 ' + Math.round(12 * u) + 'px ' + F_UI, '#faf8ff', 'right');
+      txt(c, cfg.bpm + ' BPM', rx, y0, c.font, '#a1a1a6', 'right');
+      txt(c, D.label, rx - bpmw - 14 * u, y0, '600 ' + Math.round(12 * u) + 'px ' + F_UI, '#f5f5f7', 'right');
       c.font = '600 ' + Math.round(12 * u) + 'px ' + F_UI; var lw = c.measureText(D.label).width;
-      c.fillStyle = '#c898ff'; c.beginPath(); c.arc(rx - bpmw - 14 * u - lw - 8 * u, y0 - 4 * u, 3 * u, 0, 6.2832); c.fill();
+      c.fillStyle = '#7d7aff'; c.beginPath(); c.arc(rx - bpmw - 14 * u - lw - 8 * u, y0 - 4 * u, 3 * u, 0, 6.2832); c.fill();
       if (combo >= 2) {
         c.save(); c.translate(rx, y0 + 76 * u); c.scale(bump, bump);
-        txt(c, String(combo), 0, 0, '800 ' + Math.round(54 * u) + 'px ' + F_DISP, combo >= 100 ? '#fff4e6' : '#faf8ff', 'right');
+        txt(c, String(combo), 0, 0, '800 ' + Math.round(54 * u) + 'px ' + F_DISP, combo >= 100 ? '#ffd60a' : '#f5f5f7', 'right');
         c.restore();
         txt(c, T('连 击'), rx, y0 + 96 * u, '700 ' + Math.round(12 * u) + 'px ' + F_UI, lineC, 'right');
       }
       drawCheer(c, rx, y0 + 134 * u, 24 * u, 'right');
-      c.fillStyle = 'rgba(250,248,255,0.06)'; c.fillRect(0, h - 4 * u, w, 4 * u);
-      var pg = c.createLinearGradient(0, 0, w, 0); pg.addColorStop(0, '#9c5af7'); pg.addColorStop(1, combo >= 100 ? '#ffc27a' : '#447df4'); c.fillStyle = pg; c.fillRect(0, h - 4 * u, w * progress, 4 * u);
+      c.fillStyle = 'rgba(255,255,255,0.06)'; c.fillRect(0, h - 4 * u, w, 4 * u);
+      var pg = c.createLinearGradient(0, 0, w, 0); pg.addColorStop(0, '#5e5ce6'); pg.addColorStop(1, combo >= 100 ? '#ff9f0a' : '#5e5ce6'); c.fillStyle = pg; c.fillRect(0, h - 4 * u, w * progress, 4 * u);
     } else {
       var ty = 66 * u;
-      txt(c, T('得分'), m, ty, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#8f86a8');
+      txt(c, T('得分'), m, ty, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#86868b');
       drawScore(c, m, ty + 26 * u, 24 * u);
-      if (cfg.target) { var ld2 = chaseLead(), ah2 = ld2 >= 0; txt(c, T('超越 ') + cfg.target.name, m, ty + 44 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, '#ffc27a'); c.font = '700 ' + Math.round(11 * u) + 'px ' + F_UI; var tw = c.measureText(T('超越 ') + cfg.target.name + '  ').width; txt(c, (ah2 ? T('领先 +') : T('落后 −')) + fmtN(ld2), m + tw, ty + 44 * u, c.font, ah2 ? '#79b8ff' : '#ff9fb6'); }
-      else txt(c, T('最佳 ') + pad7(pb), m, ty + 44 * u, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#aaa0c1');
+      if (cfg.target) { var ld2 = chaseLead(), ah2 = ld2 >= 0; txt(c, T('超越 ') + cfg.target.name, m, ty + 44 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, '#ff9f0a'); c.font = '700 ' + Math.round(11 * u) + 'px ' + F_UI; var tw = c.measureText(T('超越 ') + cfg.target.name + '  ').width; txt(c, (ah2 ? T('领先 +') : T('落后 −')) + fmtN(ld2), m + tw, ty + 44 * u, c.font, ah2 ? '#409cff' : '#ff8aa0'); }
+      else txt(c, T('最佳 ') + pad7(pb), m, ty + 44 * u, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#a1a1a6');
       if (combo >= 2) {
         c.save(); c.translate(w - m, ty + 30 * u); c.scale(bump, bump);
-        txt(c, String(combo), 0, 0, '800 ' + Math.round(36 * u) + 'px ' + F_DISP, '#faf8ff', 'right'); c.restore();
+        txt(c, String(combo), 0, 0, '800 ' + Math.round(36 * u) + 'px ' + F_DISP, '#f5f5f7', 'right'); c.restore();
         txt(c, T('连 击'), w - m, ty + 46 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, lineC, 'right');
       }
       // Upright, the cheer sits at the top of the track, clear of the score and combo (longer in English).
       drawCheer(c, L.cx, L.farY + 36 * u, 22 * u, 'center');
       var ey = L.farY - 26 * u;
-      txt(c, D.label, m, ey + 4 * u, '600 ' + Math.round(11 * u) + 'px ' + F_UI, '#faf8ff');
+      txt(c, D.label, m, ey + 4 * u, '600 ' + Math.round(11 * u) + 'px ' + F_UI, '#f5f5f7');
       c.font = '600 ' + Math.round(11 * u) + 'px ' + F_UI; var dlw = c.measureText(D.label).width + 10 * u;
       var etxt = D.lose ? T('能量 ') + Math.round(st.energy) + '%' : T('无失败');
       c.font = '500 ' + Math.round(11 * u) + 'px ' + F_MONO; var ew = c.measureText(etxt).width + 10 * u;
-      txt(c, etxt, w - m, ey + 4 * u, c.font, '#aaa0c1', 'right');
+      txt(c, etxt, w - m, ey + 4 * u, c.font, '#a1a1a6', 'right');
       energyBar(c, m + dlw, ey - 3 * u, w - 2 * m - dlw - ew, 6 * u);
       var by = L.padTop + L.padH + 26 * u;
-      txt(c, cfg.song, m, by, '700 ' + Math.round(12 * u) + 'px ' + F_UI, '#faf8ff');
-      txt(c, mmss(t) + ' / ' + mmss(songLen), w - m, by, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#aaa0c1', 'right');
-      c.fillStyle = 'rgba(250,248,255,0.08)'; rr(c, m, by + 10 * u, w - 2 * m, 3 * u, 1.5 * u); c.fill();
-      var pg2 = c.createLinearGradient(m, 0, w - m, 0); pg2.addColorStop(0, '#9c5af7'); pg2.addColorStop(1, '#447df4'); c.fillStyle = pg2; rr(c, m, by + 10 * u, Math.max(3 * u, (w - 2 * m) * progress), 3 * u, 1.5 * u); c.fill();
+      txt(c, cfg.song, m, by, '700 ' + Math.round(12 * u) + 'px ' + F_UI, '#f5f5f7');
+      txt(c, mmss(t) + ' / ' + mmss(songLen), w - m, by, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#a1a1a6', 'right');
+      c.fillStyle = 'rgba(255,255,255,0.08)'; rr(c, m, by + 10 * u, w - 2 * m, 3 * u, 1.5 * u); c.fill();
+      var pg2 = c.createLinearGradient(m, 0, w - m, 0); pg2.addColorStop(0, '#5e5ce6'); pg2.addColorStop(1, '#5e5ce6'); c.fillStyle = pg2; rr(c, m, by + 10 * u, Math.max(3 * u, (w - 2 * m) * progress), 3 * u, 1.5 * u); c.fill();
     }
   }
 

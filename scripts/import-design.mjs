@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import PATCHES from '../screens/patches.mjs';
+import { theme } from '../screens/theme.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const html = readFileSync(root + 'design/vipermix-prototype.html', 'utf8');
@@ -26,7 +27,8 @@ for (const [file, d] of Object.entries(data.screens)) {
   }
   const own = root + 'screens/' + name + '.js';
   if (existsSync(own)) script = readFileSync(own, 'utf8');
-  screens[file] = { title: d.title, w: d.w, h: d.h, markup, script };
+  // the Apple-style colours and fonts (screens/theme.mjs)
+  screens[file] = { title: d.title, w: d.w, h: d.h, markup: theme(markup), script: theme(script) };
 }
 for (const name of Object.keys(PATCHES)) if (!data.screens[name + '.dc.html']) throw new Error('Patch for a missing screen: ' + name);
 

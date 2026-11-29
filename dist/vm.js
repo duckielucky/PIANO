@@ -26,12 +26,12 @@ export function T(zh, vars) {
 export const LEVELS = ['chill', 'normal', 'expert'];
 export const ENGINE = { chill: 'easy', normal: 'normal', expert: 'hard', challenge: 'challenge' };
 export const LABEL = { chill: '轻松', normal: '普通', expert: '高手', challenge: '挑战' };
-export const COLOR = { chill: '#79b8ff', normal: '#c898ff', expert: '#ffc27a', challenge: '#ffd27a' };
+export const COLOR = { chill: '#409cff', normal: '#7d7aff', expert: '#ff9f0a', challenge: '#ffb340' };
 const MUL = { chill: 0.36, normal: 1, expert: 2.09, challenge: 2.5 };
 // Every note perfect = this score, whatever the chart: the song's tempo sets how many notes it "should" have.
 export const maxScore = (bpm, diff) => Math.round(Math.round(Math.max(60, Math.min(220, bpm || 120)) * 2.38) * (MUL[diff] || 1)) * 1000;
 export const rankOf = acc => (acc >= 98 ? 'S' : acc >= 92 ? 'A' : acc >= 80 ? 'B' : acc >= 65 ? 'C' : 'D');
-export const RANK_COLOR = { S: '#ffc27a', A: '#c898ff', B: '#79b8ff', C: '#aaa0c1', D: '#ff9fb6' };
+export const RANK_COLOR = { S: '#ff9f0a', A: '#7d7aff', B: '#409cff', C: '#a1a1a6', D: '#ff8aa0' };
 export const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 export const pad7 = n => String(Math.max(0, Math.round(n))).padStart(7, '0');
 export const mmss = t => { t = Math.max(0, Math.round(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };

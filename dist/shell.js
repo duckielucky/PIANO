@@ -1,10 +1,10 @@
 // VIPERMIX: the design prototype's screens (screens.js) as the game's pages. This file mounts a screen,
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
-import SCREENS from './screens.js?v=e0a71a5c56';
-import * as V from './vm.js?v=81f27525a4';
-import { createGame } from './play.js?v=f912b589c2';
-import * as SCREEN_LOGIC from './screens-logic.js?v=783bc161e2';
+import SCREENS from './screens.js?v=1edc62e5ce';
+import * as V from './vm.js?v=8ffb0cfa88';
+import { createGame } from './play.js?v=42d6d0155d';
+import * as SCREEN_LOGIC from './screens-logic.js?v=a25c62cf03';
 
 const T = V.T;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -118,7 +118,7 @@ function decorate(host) {
     if (k !== '中文' && k !== 'EN') return;
     const on = (k === 'EN') === (V.getLang() === 'en');
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.style.background = on ? '#faf8ff' : 'transparent'; b.style.color = on ? '#120a24' : '#aaa0c1'; b.style.fontWeight = on ? '700' : '600';
+    b.style.background = on ? '#f5f5f7' : 'transparent'; b.style.color = on ? '#000000' : '#a1a1a6'; b.style.fontWeight = on ? '700' : '600';
     b.onclick = e => { e.preventDefault(); if (!on) { V.setLang(k === 'EN' ? 'en' : 'zh'); redrawAll(); } };
   });
   host.querySelectorAll('a[href="#"]').forEach(a => { if (/VIPERMIX/.test(a.textContent)) { a.href = 'https://vipermix.cc'; } });
@@ -166,15 +166,8 @@ function drawBg() {
   const cv = document.getElementById('bg'), w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#150927'); g.addColorStop(0.6, '#0f0820'); g.addColorStop(1, '#0a0616'); c.fillStyle = g; c.fillRect(0, 0, w, h);
-  let x = 7; const rnd = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
-  c.fillStyle = '#faf8ff'; for (let i = 0; i < 70; i++) { c.globalAlpha = 0.1 + rnd() * 0.4; c.beginPath(); c.arc(rnd() * w, rnd() * h * 0.7, 0.5 + rnd(), 0, 6.2832); c.fill(); }
-  c.globalAlpha = 1; const cx = w / 2, fy = h * 0.16, nw = Math.min(w * 0.5, 720), fw = nw * 0.3;
-  c.save(); c.translate(cx, fy); c.scale(1, 0.2); const rg = c.createRadialGradient(0, 0, 0, 0, 0, nw * 0.7); rg.addColorStop(0, 'rgba(156,90,247,0.3)'); rg.addColorStop(1, 'rgba(156,90,247,0)'); c.fillStyle = rg; c.beginPath(); c.arc(0, 0, nw * 0.7, 0, 6.2832); c.fill(); c.restore();
-  const tg = c.createLinearGradient(0, fy, 0, h); tg.addColorStop(0, 'rgba(28,18,52,0)'); tg.addColorStop(1, 'rgba(36,23,67,0.7)'); c.fillStyle = tg;
-  c.beginPath(); c.moveTo(cx - fw / 2, fy); c.lineTo(cx + fw / 2, fy); c.lineTo(cx + nw / 2 * 1.3, h); c.lineTo(cx - nw / 2 * 1.3, h); c.closePath(); c.fill();
-  c.strokeStyle = 'rgba(200,152,255,0.25)'; c.lineWidth = 1.5; [-1, 1].forEach(sg => { c.beginPath(); c.moveTo(cx + sg * fw / 2, fy); c.lineTo(cx + sg * nw / 2 * 1.3, h); c.stroke(); });
-  c.strokeStyle = 'rgba(200,152,255,0.1)'; c.lineWidth = 1; [-0.5, 0, 0.5].forEach(k => { c.beginPath(); c.moveTo(cx + k * fw / 2, fy); c.lineTo(cx + k * nw / 2 * 1.3, h); c.stroke(); });
+  // plain black, with the faintest lift at the top, the way Apple's dark pages sit
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0d0d0f'); g.addColorStop(0.5, '#000000'); c.fillStyle = g; c.fillRect(0, 0, w, h);
 }
 drawBg();
 function swapLayer(layer) {
@@ -250,7 +243,7 @@ function finished(res, port) {
   V.setSetting('tapShift', res.tapShift || 0);
   const inst = show(port ? 'PortraitResults.dc.html' : 'Results.dc.html', { result: res }, { exact: true });
   VM.lastResult = res;
-  (shareModule || (shareModule = import('./share.js?v=820cc4a110'))).then(m => m.prepare(res)).catch(() => {});
+  (shareModule || (shareModule = import('./share.js?v=167ecfbbfc'))).then(m => m.prepare(res)).catch(() => {});
   if (res.ranked) sendPlay(res, song, inst);
 }
 function failed(res, port) {
@@ -363,7 +356,7 @@ function menuKey(e, fr) {
   }
   if (e.key === 'Enter') {
     if (document.activeElement && fr.contains(document.activeElement) && /^(A|BUTTON)$/.test(document.activeElement.tagName)) return false;
-    const primary = Array.prototype.find.call(scope.querySelectorAll('a[href]'), a => /8b46f0/.test(a.getAttribute('style') || '') && visible(a));
+    const primary = Array.prototype.find.call(scope.querySelectorAll('a[href]'), a => /5e5ce6/.test(a.getAttribute('style') || '') && visible(a));
     if (primary) { primary.click(); return true; }
     return false;
   }
@@ -420,7 +413,7 @@ const VM = window.VM = Object.assign({}, V, {
     const from = real && real.climax ? Math.max(0, real.climax - 4) : s.kind === 'synth' || s.kind === 'classical' ? 0 : Math.min(30, s.duration * 0.25);
     V.audio.preview({ buffer }, from, 20);
   },
-  share: res => (shareModule || (shareModule = import('./share.js?v=820cc4a110'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
+  share: res => (shareModule || (shareModule = import('./share.js?v=167ecfbbfc'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
 });
 keysHint();
 
