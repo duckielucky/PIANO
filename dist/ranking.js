@@ -52,3 +52,11 @@ export function ago(when, lang) {
   const h = Math.round(m / 60); if (h < 24) return zh ? `${h} 小时前` : `${h} h ago`;
   const d = Math.round(h / 24); return zh ? `${d} 天前` : d === 1 ? 'yesterday' : `${d} days ago`;
 }
+
+// Season 2 (the design screens): the same boards, for one season, this week or all time.
+const q = o => Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+export const board = (song, difficulty, season) => call(`leaderboard?${q({ song, difficulty, season, limit: 50, player: player().id })}`).then(r => { if (r.you) remember(r.you.who); return r; });
+export const songs = (period, season) => call(`songs?${q({ period, season })}`).then(r => r.songs || {});
+export const players = (period, difficulty, season) => call(`players?${q({ period, difficulty, season, limit: 50, player: player().id })}`).then(r => { if (r.you) remember(r.you.who); return r; });
+export const profile = (who, season) => call(`people/${encodeURIComponent(who)}?${q({ season, player: player().id })}`);
+export const myWhoNow = () => myWho || player().id;

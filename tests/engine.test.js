@@ -100,18 +100,6 @@ test('tap delay is caught up from taps, and stray taps move nothing',()=>{
   }
   assert.ok(Math.abs(offset-delay)<=.02,'caught up to '+offset);assert.ok(taps<=60,'took '+taps+' taps');
 });
-test('learned tap delay comes only from hits and moves scoring only; the sound delay set by hand moves the notes',()=>{
-  const game=readFileSync(new URL('../dist/game.js',import.meta.url),'utf8'),audio=readFileSync(new URL('../dist/audio.js',import.meta.url),'utf8');
-  assert.match(game,/const t=tapTime\(stamp\);const n=run\.candidate\(lane,t\);if\(!n\)return;\n  const rating=gradeTiming\(t-n\.time,run\.windows\);learnSync\(t-n\.time\);/);assert.match(game,/setTapDelay\(before\+step\)/);assert.doesNotMatch(game,/setSync\(before/);assert.match(game,/data-sync="-1"/);assert.match(audio,/-this\.offset-this\.startTime/);
-});
-test('every cheer reads in English and Chinese, and the stage has a place for it',async()=>{
-  const {messages}=await import('../dist/i18n.js');
-  const game=readFileSync(new URL('../dist/game.js',import.meta.url),'utf8'),html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
-  const keys=[...new Set([...game.matchAll(/'(cheer[A-Z]\w+)'/g)].map(m=>m[1]))];
-  assert.ok(keys.length>=10,'cheers found: '+keys.join());
-  for(const lang of ['en','zh'])for(const key of [...keys,'comboCount','perfectStreak'])assert.ok(messages[lang][key],lang+' '+key);
-  assert.match(html,/id="cheer"/);
-});
 test('every ?v= tag matches its file, so year-long caching never serves an old file',async()=>{
   const {createHash}=await import('node:crypto'),{readdirSync}=await import('node:fs');
   const dist=new URL('../dist/',import.meta.url);let checked=0;
@@ -121,12 +109,6 @@ test('every ?v= tag matches its file, so year-long caching never serves an old f
     }
   }
   assert.ok(checked>=15,'tags checked: '+checked);
-});
-test('every element the game looks up by id is on the page',()=>{
-  const game=readFileSync(new URL('../dist/game.js',import.meta.url),'utf8'),html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
-  const ids=new Set([...html.matchAll(/id="([\w-]+)"/g)].map(m=>m[1])),wanted=[...new Set([...game.matchAll(/\$\('#([\w-]+)'\)/g)].map(m=>m[1]))];
-  assert.ok(wanted.length>15);
-  for(const id of wanted)assert.ok(ids.has(id),'#'+id+' is missing from index.html');
 });
 test('a round stops at two minutes: no note ends inside the final fade',()=>{
   const notes=[{time:10,lane:0},{time:118,lane:1},{time:119,lane:2},{time:117,lane:3,duration:2},{time:130,lane:0}];

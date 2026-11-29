@@ -1,0 +1,328 @@
+// What each design screen shows, from the game's real data. A screen's script (screens/<Name>.js) is one
+// line that calls one of these with itself; the sideways and upright versions of a screen share one function.
+// `c` is the screen's component: c.props (what opened it), c.state / c.setState (what the player picked here).
+const VM = () => window.VM;
+const t = (s, v) => VM().T(s, v);
+const TONES = ['#2a1a52', '#16264f', '#341a4a', '#1b2d46', '#3a2470'];
+const TAG = {
+  orig: { text: '原创', bg: 'rgba(121,184,255,0.14)', color: '#79b8ff' },
+  piano: { text: '挑战 · 钢琴', bg: 'rgba(255,210,122,0.16)', color: '#ffd27a' },
+  upload: { text: '上传的', bg: 'rgba(200,152,255,0.18)', color: '#e3c8ff' },
+  add: { text: '从手机选', bg: 'rgba(121,184,255,0.14)', color: '#79b8ff' },
+  lock: { text: '需购买', bg: 'rgba(255,194,122,0.14)', color: '#ffc27a' },
+};
+const tag = k => ({ ...TAG[k], text: t(TAG[k].text) });
+const LEVEL_TEXT = {
+  chill: { en: 'CHILL', desc: '节奏舒缓，无失败模式', n: 1 },
+  normal: { en: 'NORMAL', desc: '节奏适中，高潮段有双押', n: 2 },
+  expert: { en: 'EXPERT', desc: '最快速度，判定更严，失误扣更多', n: 3 },
+  challenge: { en: 'CHALLENGE', desc: '贝多芬原谱 · 每个音都要弹 · 判定最严', n: 3 },
+};
+
+// ---------------------------------------------------------------- song cards
+export function songMeta(s) {
+  const V = VM(), parts = [s.bpm + ' BPM'];
+  if (s.kind === 'synth') parts.push(t('合成曲'));
+  else parts.push(V.mmss(Math.min(s.duration, s.kind === 'classical' ? s.duration : 120)));
+  if (s.key) parts.push(s.key.name + ' ' + t(s.key.mode === 'major' ? '大调' : '小调'));
+  if (s.kind === 'classical') parts.push(t('贝多芬'));
+  return parts.join(' · ');
+}
+export function card(s, i, hi, open) {
+  const V = VM(), c = s.tone % 2 === 0 ? '#ac88ff' : '#79b8ff', best = V.bestRank(s.id);
+  const tags = s.kind === 'synth' ? [tag('orig')] : s.kind === 'classical' ? [tag('piano')] : s.kind === 'upload' ? [tag('upload')] : [];
+  return {
+    id: s.id, bpm: s.bpm, locked: false, uploader: '', title: V.titleOf(s), meta: songMeta(s), tags,
+    hasBest: !!best, best: best || '', bestColor: V.RANK_COLOR[best] || '#aaa0c1',
+    tone: TONES[s.tone % 4], bars: s.bars.map(h => ({ h, c })), href: '#', open,
+    border: hi ? 'rgba(200,152,255,0.65)' : 'rgba(200,152,255,0.12)', bg: hi ? 'rgba(156,90,247,0.18)' : 'rgba(28,18,52,0.72)',
+  };
+}
+// "你第 3 名 · 差 kira 1,200" — the line on the difficulty sheet, from the song's online board.
+export function boardLine(s, diff) {
+  const V = VM();
+  if (!V.ranked(s)) return t('自己的歌不上榜 · 最佳成绩存在这台设备上');
+  const b = V.board(s.id, diff);
+  if (!b) return V.failed(`board|${s.id}|${diff}|${V.SEASON}`) ? t('排行榜暂时连不上') : t('正在载入排行…');
+  const top = b.top || [], you = b.you;
+  if (!top.length) return t('还没有人上榜 · 第一个就是你');
+  if (!you) return t('你还没上榜 · 第 1 名 {name} {score}', { name: top[0].name, score: V.fmt(top[0].score) });
+  if (you.rank === 1) return t('你是这首歌第 1 名');
+  const above = top[you.rank - 2];
+  return above ? t('你第 {rank} 名 · 差 {name} {gap}', { rank: you.rank, name: above.name, gap: V.fmt(above.score - you.score) }) : t('你第 {rank} 名', { rank: you.rank });
+}
+
+// ---------------------------------------------------------------- 01 选歌 + 02 选难度 (both orientations)
+export function songSelect(c, upright) {
+  const V = VM(), st = c.state || {}, P = c.props || {};
+  const tab = st.tab || P.startTab || 'builtin', q = (st.q || '').trim().toLowerCase(), sort = st.sort || 'list';
+  let pool = tab === 'mine' ? V.mineSongs() : tab === 'builtin' ? V.BUILTIN : [];
+  if (q) pool = pool.filter(s => (V.titleOf(s) + ' ' + s.title + ' ' + (s.titleZh || '')).toLowerCase().includes(q));
+  if (sort === 'bpm') pool = pool.slice().sort((a, b) => a.bpm - b.bpm);
+  // The sheet: the song picked (by id, so a redraw keeps it), or the one this screen was opened for.
+  const asked = P.openSong || (P.song && V.song(P.song) ? V.song(P.song).id : null);
+  let selId = st.sel !== undefined ? st.sel : (asked || (upright && P.showSheet !== false && !P.startTab ? (pool[0] && pool[0].id) : null));
+  let sel = selId && V.song(selId);
+  const sheetOpen = !!sel;
+  if (!sel) sel = pool[0] || V.BUILTIN[0];
+  const levels = V.levelsOf(sel);
+  const diff = levels.includes(st.diff) ? st.diff : levels.includes(P.diff) ? P.diff : (V.last() && levels.includes(V.last().diff) ? V.last().diff : levels[Math.min(1, levels.length - 1)]);
+  const open = s => e => { if (e && e.preventDefault) e.preventDefault(); V.audio.stopPreview(); c.setState({ sel: s.id, preview: false }); };
+  const songs = pool.map((s, i) => card(s, i, sheetOpen && s.id === sel.id, open(s)));
+  if (tab === 'mine') songs.unshift({ id: '', bpm: '', title: t('＋ 上传一首歌'), meta: t('MP3 / M4A / WAV · 几秒钟生成音符 · 歌只存在这台设备上'), tags: [tag('add')], hasBest: false, best: '', bestColor: '#aaa0c1',
+    tone: '#16264f', bars: [10, 18, 26, 18, 10].map(h => ({ h, c: '#79b8ff' })), href: '#', border: 'rgba(121,184,255,0.4)', bg: 'rgba(22,38,79,0.55)', open: e => { e && e.preventDefault && e.preventDefault(); V.pickSong(); } });
+  const mineCount = V.mineSongs().length, builtinCount = V.BUILTIN.length;
+  const defs = [
+    { id: 'mine', label: t('我的歌'), count: String(mineCount), short: String(mineCount), sub: t('从手机上传 · 存在这台设备') },
+    { id: 'public', label: t('大众'), count: '—', short: '—', sub: t('会员分享 · 即将上线') },
+    { id: 'builtin', label: t(upright ? '自带' : '游戏自带'), count: String(builtinCount), short: String(builtinCount), sub: t('录音 {a} · 合成 {b} · 钢琴 {c}', { a: 8, b: 3, c: 3 }) },
+  ];
+  const on = { b: 'rgba(200,152,255,0.6)', bg: 'rgba(156,90,247,0.18)' }, off = { b: 'rgba(200,152,255,0.12)', bg: 'rgba(28,18,52,0.6)' };
+  const tabs = defs.map(d => ({ label: d.label, count: upright ? d.short : d.count, sub: d.sub, pressed: d.id === tab ? 'true' : 'false',
+    border: d.id === tab ? on.b : off.b, bg: upright ? (d.id === tab ? 'linear-gradient(90deg, #8b46f0, #3b6fe8)' : 'transparent') : (d.id === tab ? on.bg : off.bg),
+    color: d.id === tab ? '#ffffff' : '#aaa0c1', pick: () => { V.audio.stopPreview(); c.setState({ tab: d.id, sel: null, q: '', preview: false }); } }));
+  // The empty states: 我的歌 before you upload, 大众 until the game is linked to VIPERMIX.
+  const showEmpty = tab === 'public';
+  const empty = tab === 'public'
+    ? { title: t('大众的歌马上就来'), text: t('会员在 VIPERMIX 分享的歌会出现在这里，试听免费，买了就能玩，也能上排行榜。'), link: t('去 VIPERMIX 看看'), alt: t('先玩自带的歌'), altClick: () => c.setState({ tab: 'builtin', sel: null }), note: t('游戏连上 VIPERMIX 账号后自动显示') }
+    : { title: t('你还没有自己的歌'), text: t('从手机选一首歌，几秒钟生成音符，之后在这里直接玩。'), link: t('去 VIPERMIX 买歌'), alt: t('＋ 上传一首歌'), altClick: () => V.pickSong(), note: t('歌只存在这台设备上') };
+  const lv = levels.map(id => {
+    const L = LEVEL_TEXT[id], isOn = id === diff, accent = V.COLOR[id], fill = isOn ? accent : '#8f86a8', none = 'rgba(250,248,255,0.12)';
+    return { id, name: t(V.LABEL[id]), en: L.en, desc: t(L.desc), accent, notes: notesOf(sel, id), pressed: isOn ? 'true' : 'false', bw: isOn ? '2px' : '1px',
+      border: isOn ? accent : 'rgba(200,152,255,0.14)', bg: isOn ? 'rgba(156,90,247,0.16)' : 'rgba(12,7,26,0.5)',
+      b1: fill, b2: L.n >= 2 ? fill : none, b3: L.n >= 3 ? fill : none, pick: () => c.setState({ diff: id }) };
+  });
+  const preview = !!st.preview && V.previewing(sel.id);
+  const selCard = card(sel, 0, true, () => {});
+  return {
+    tabs, songs, sel: selCard, levels: lv, diff,
+    groupTitle: defs.find(d => d.id === tab).label,
+    groupCount: tab === 'mine' ? t('{n} 首 · 只存在这台设备上', { n: mineCount }) : tab === 'builtin' ? t('{n} 首', { n: builtinCount }) : t('即将上线'),
+    searchHint: t(tab === 'public' ? '歌名 / 上传者' : '搜歌名'), hint: t(tab === 'public' ? '歌名 / 上传者' : '搜歌名'),
+    q: st.q || '', onSearch: e => c.setState({ q: e.target.value }),
+    sortLabel: t(sort === 'bpm' ? 'BPM ↑' : '默认'), sort: t(sort === 'bpm' ? 'BPM ↑' : '默认'), toggleSort: () => c.setState({ sort: sort === 'bpm' ? 'list' : 'bpm' }),
+    showEmpty, showList: !showEmpty,
+    emptyTitle: empty.title, emptyText: empty.text, emptyLink: empty.link, emptyAlt: empty.alt, emptyAltClick: empty.altClick, emptyNote: empty.note,
+    pickPublic: empty.altClick,
+    boardLine: boardLine(sel, diff),
+    sheetOpen, selLocked: false, selOpen: true,
+    closeSheet: () => { V.audio.stopPreview(); c.setState({ sel: '', preview: false }); }, close: () => { V.audio.stopPreview(); c.setState({ sel: '', preview: false }); },
+    previewLabel: t(preview ? '停止' : '试听'), previewOn: preview, previewOff: !preview, previewPressed: preview ? 'true' : 'false',
+    previewBorder: preview ? 'rgba(200,152,255,0.6)' : 'rgba(200,152,255,0.25)', previewBg: preview ? 'rgba(156,90,247,0.22)' : 'rgba(12,7,26,0.5)',
+    togglePreview: () => { if (preview) { V.audio.stopPreview(); c.setState({ preview: false }); } else { c.setState({ preview: true }); V.preview(sel).then(() => c.forceUpdate()).catch(() => { c.setState({ preview: false }); V.say(t('试听暂时放不了')); }); } },
+  };
+}
+const notesCache = new Map();
+function notesOf(s, diff) {
+  const k = s.id + '|' + diff;
+  if (!notesCache.has(k)) notesCache.set(k, VM().noteCount(s, diff));
+  return notesCache.get(k);
+}
+
+// ---------------------------------------------------------------- 排行榜 (both orientations)
+const MEDAL = [{ c: '#120a24', bg: '#ffc27a' }, { c: '#120a24', bg: '#d9d2ee' }, { c: '#120a24', bg: '#f0a27a' }];
+const initialOf = name => (String(name || '?').replace(/^@/, '').charAt(0) || '?').toUpperCase();
+const kindLabel = s => t(s.kind === 'synth' ? '游戏自带 · 原创' : s.kind === 'classical' ? '挑战 · 钢琴' : '游戏自带');
+export function leaderboard(c) {
+  const V = VM(), st = c.state || {}, P = c.props || {};
+  const ctx = st.ctxSong !== undefined ? V.song(st.ctxSong) : P.song ? V.song(P.song) : null;
+  const board = st.board || (ctx ? 'track' : (P.board || 'song'));
+  const period = st.period || 'week', season = period === 's1' ? 1 : V.SEASON, span = period === 'week' ? 'week' : 'all';
+  const levels = ctx ? V.levelsOf(ctx) : V.LEVELS;
+  let diff = st.diff || (board === 'track' ? (P.songDiff || 'normal') : 'normal');
+  if (board === 'track' && !levels.includes(diff)) diff = levels[levels.length - 1];
+  const openWho = st.player !== undefined ? st.player : (P.openPlayer || '');
+  const openFor = who => () => c.setState({ player: who });
+  const myName = V.me().name || t('你');
+  let rows = [], me = { rank: '—', name: t('你'), sub: '', metric: '', trend: '' }, desc = '', loading = false, down = false;
+  const note = (data, key) => { if (!data) { loading = !V.failed(key); down = V.failed(key); } return data; };
+  if (board === 'track' && ctx) {
+    const key = `board|${ctx.id}|${diff}|${season}`, b = note(V.board(ctx.id, diff, season), key);
+    desc = t('{song} · {diff} · 比你高的点「去超越」直接开打', { song: V.titleOf(ctx), diff: t(V.LABEL[diff]) });
+    const top = (b && b.top) || [], you = b && b.you;
+    rows = top.slice(0, 20).map((e, i) => {
+      const beaten = !!you && you.score >= e.score, mine = !!you && e.who === you.who;
+      return { rank: i + 1, isSong: false, isPlayer: true, name: e.name + (e.verified ? ' ✓' : ''), score: e.score, sub: t('{g} 评级', { g: e.grade || '—' }), metric: V.pad7(e.score),
+        initial: initialOf(e.name), tone: TONES[i % TONES.length], open: openFor(e.who), who: e.who, rankLine: t('{song} · {diff} 第 {n} 名', { song: V.titleOf(ctx), diff: t(V.LABEL[diff]), n: i + 1 }),
+        hasChase: !beaten && !mine && V.ranked(ctx), beaten: beaten && !mine, showChevron: false,
+        chaseLabel: t('去超越'), chaseHref: 'Countdown.dc.html', chaseTarget: '_self', chaseBg: 'linear-gradient(90deg, #8b46f0, #3b6fe8)', chaseBorder: 'transparent' };
+    });
+    me = you ? { rank: String(you.rank), name: myName, sub: t('这首歌 · {diff}', { diff: t(V.LABEL[diff]) }), metric: V.pad7(you.score),
+      trend: you.rank <= 5 ? t('前 5') : top[4] ? t('差第 5 名 {gap}', { gap: V.fmt(top[4].score - you.score) }) : '' }
+      : { rank: '—', name: myName, sub: t(V.ranked(ctx) ? '还没玩过这首 · 打一次就上榜' : '自己的歌不上榜'), metric: '', trend: '' };
+  } else if (board === 'song') {
+    const key = `songs|${span}|${season}`, data = note(V.songsBoard(span, season), key) || {};
+    desc = t(span === 'week' ? '本周游玩次数 · 点「榜单」看这首歌谁最强' : '累计游玩次数 · 点「榜单」看这首歌谁最强');
+    rows = V.BUILTIN.map(s => ({ s, plays: (data[s.id] && data[s.id].plays) || 0 })).filter(x => x.plays || !Object.keys(data).length).sort((a, b) => b.plays - a.plays).slice(0, 12)
+      .map(({ s, plays }, i) => ({ rank: i + 1, isSong: true, isPlayer: false, name: V.titleOf(s), id: s.id, sub: kindLabel(s), bpm: s.bpm, btn: t('去玩'), href: 'SongSelect.dc.html', target: '_self',
+        btnBg: 'rgba(156,90,247,0.2)', btnBorder: 'rgba(200,152,255,0.4)', btnColor: '#e3c8ff', metric: t('{n} 次', { n: V.fmt(plays) }), bars: s.bars.slice(0, 4).map(h => Math.round(h * 0.7)),
+        barColor: i % 2 ? '#79b8ff' : '#ac88ff', tone: TONES[i % TONES.length], openSong: () => c.setState({ board: 'track', ctxSong: s.id, diff: V.levelsOf(s).includes('normal') ? 'normal' : V.levelsOf(s)[0], player: '' }) }));
+    const l = V.last();
+    me = l ? { rank: '', name: t('你最近玩的'), sub: V.titleOf(l.song), metric: '', trend: '' } : me;
+  } else {
+    const byDiff = board === 'diff', key = `players|${span}|${byDiff ? diff : ''}|${season}`, data = note(V.playersBoard(span, byDiff ? diff : '', season), key);
+    const label = t(V.LABEL[diff]);
+    desc = byDiff ? t('{label} · 每首歌最佳分加总 · 点玩家看 TA 的歌', { label }) : t(span === 'week' ? '本周所有难度总分 · 点玩家看 TA 的歌' : '所有难度总分 · 点玩家看 TA 的歌');
+    rows = ((data && data.players) || []).slice(0, 20).map((p, i) => ({ rank: i + 1, isSong: false, isPlayer: true, name: p.name + (p.verified ? ' ✓' : ''), who: p.who,
+      sub: byDiff ? t('{n} 个 S', { n: p.s || 0 }) : t('打过 {n} 首', { n: p.songs || 0 }), metric: V.fmt(p.total), initial: initialOf(p.name), tone: TONES[i % TONES.length], open: openFor(p.who),
+      rankLine: byDiff ? t('{label}排行 第 {n} 名', { label, n: i + 1 }) : t('个人排行 第 {n} 名', { n: i + 1 }), hasChase: false, beaten: false, showChevron: true }));
+    const you = data && data.you;
+    me = you ? { rank: String(you.rank), name: myName, sub: byDiff ? t('{n} 个 S · {label}', { n: you.s || 0, label }) : t('打过 {n} 首', { n: you.songs || 0 }), metric: V.fmt(you.total), trend: '' } : { rank: '—', name: myName, sub: t('打一首就上榜'), metric: '', trend: '' };
+  }
+  if (!rows.length) desc = loading ? t('正在载入排行…') : down ? t('排行榜暂时连不上 · 稍后再试') : board === 'track' ? t('还没有人上榜 · 第一个就是你') : desc;
+  const myWho = V.myWho();
+  rows = rows.map((r, i) => Object.assign(r, { rankColor: i < 3 ? MEDAL[i].c : '#aaa0c1', rankBg: i < 3 ? MEDAL[i].bg : 'rgba(250,248,255,0.06)',
+    rowBg: r.who && (r.who === openWho || r.who === myWho) ? 'rgba(156,90,247,0.22)' : 'rgba(28,18,52,0.72)', rowBorder: r.who && r.who === openWho ? 'rgba(200,152,255,0.6)' : r.who === myWho ? 'rgba(200,152,255,0.35)' : 'rgba(200,152,255,0.1)' }));
+  // The player sheet: their best on each song, and how far you are from it.
+  let pl = null;
+  if (openWho) {
+    const key = `profile|${openWho}|${season}`, prof = V.profile(openWho, season), row = rows.find(r => r.who === openWho);
+    const name = (prof && prof.name) || (row && row.name) || (V.failed(key) ? t('连不上') : t('载入中…'));
+    const songs = ((prof && prof.bests) || []).map((b, i) => {
+      const s = V.song(b.song); if (!s) return null;
+      const d = V.diffOf(b.difficulty), mine = season === V.SEASON ? V.best(s.id, d) : null, gap = mine ? mine.score - b.score : null, ahead = gap != null && gap > 0;
+      return { song: V.titleOf(s), id: s.id, bpm: s.bpm, diff: d, diffLabel: t(V.LABEL[d]), diffColor: V.COLOR[d], theirScore: b.score, theirs: V.pad7(b.score), rankTxt: b.grade || '—', rankColor: V.RANK_COLOR[b.grade] || '#aaa0c1',
+        mine: mine ? V.pad7(mine.score) : t('没玩过'), gapTxt: gap == null ? t('目标 {n}', { n: V.fmt(b.score) }) : ahead ? t('你领先 +{n}', { n: V.fmt(gap) }) : gap === 0 ? t('打平') : t('差 {n}', { n: V.fmt(-gap) }),
+        gapColor: gap == null ? '#aaa0c1' : ahead ? '#79b8ff' : '#ff9fb6', btn: t(ahead ? '再刷一次' : '去超越'), href: 'Countdown.dc.html', target: '_self',
+        btnBg: ahead ? 'rgba(121,184,255,0.18)' : 'linear-gradient(90deg, #8b46f0, #3b6fe8)', btnBorder: ahead ? 'rgba(121,184,255,0.45)' : 'transparent',
+        tone: TONES[i % TONES.length], bars: s.bars.slice(0, 4).map(h => Math.round(h * 0.6)), barColor: i % 2 ? '#79b8ff' : '#ac88ff', sortKey: gap == null ? 1e8 + b.score : ahead ? 2e8 + gap : -gap };
+    }).filter(Boolean).sort((a, b) => a.sortKey - b.sortKey);
+    pl = { name, initial: initialOf(name), rankLine: row ? row.rankLine : prof && prof.rank ? t('个人排行 第 {n} 名', { n: prof.rank }) : t('排行榜玩家'), tone: TONES[openWho.charCodeAt(0) % TONES.length],
+      ring: prof && prof.rank && prof.rank <= 3 ? '#ffc27a' : 'rgba(200,152,255,0.5)', total: prof ? V.fmt(prof.total) : '—', totalLabel: t('总分'), sCount: prof ? prof.s || 0 : 0,
+      beatable: songs.filter(s => s.btn === t('去超越')).length, songs };
+  }
+  const on = { b: 'rgba(255,194,122,0.55)', bg: 'rgba(255,194,122,0.12)' }, off = { b: 'rgba(200,152,255,0.12)', bg: 'rgba(28,18,52,0.6)' };
+  const bdefs = [];
+  if (ctx) bdefs.push({ id: 'track', label: t('这首歌 · {song}', { song: V.titleOf(ctx) }), sub: t('谁比你高，直接去超越') });
+  bdefs.push({ id: 'song', label: t('歌曲排行'), sub: t('最多人玩的歌') }, { id: 'diff', label: t('难度排行'), sub: t('轻松 / 普通 / 高手') }, { id: 'player', label: t('个人排行'), sub: t('所有难度总分 · 可看详情') });
+  const seg = (id, now) => ({ bg: id === now ? '#faf8ff' : 'transparent', color: id === now ? '#120a24' : '#aaa0c1', pressed: id === now ? 'true' : 'false' });
+  return {
+    boards: bdefs.map(b => ({ label: b.label, sub: b.sub, border: b.id === board ? on.b : off.b, bg: b.id === board ? on.bg : off.bg, pressed: b.id === board ? 'true' : 'false', pick: () => c.setState({ board: b.id, player: '' }) })),
+    showDiff: board === 'diff' || board === 'track', showPeriod: board !== 'track',
+    diffs: levels.map(d => Object.assign({ label: t(V.LABEL[d]), pick: () => c.setState({ diff: d, player: '' }) }, seg(d, diff))),
+    periods: [['week', '本周'], ['all', '全部'], ['s1', '第 1 季']].map(p => Object.assign({ label: t(p[1]), pick: () => c.setState({ period: p[0], player: '' }) }, seg(p[0], period))),
+    desc, rows, me, ctx: { song: ctx ? ctx.id : '', bpm: ctx ? ctx.bpm : '', diff },
+    sheetOpen: !!pl, pl: pl || { name: '', songs: [] }, close: () => c.setState({ player: '' }),
+  };
+}
+
+// ---------------------------------------------------------------- 开始页: 继续上次
+export function main() {
+  const V = VM(), l = V.last(), s = l ? l.song : V.song('mohicans'), diff = l ? l.diff : 'normal', b = V.best(s.id, diff);
+  return { last: { id: s.id, bpm: s.bpm, diff, lead: t(l ? '继续上次' : '马上开玩'), title: V.titleOf(s), diffLabel: t(V.LABEL[diff]), rank: b ? b.rank : '', rankColor: b ? V.RANK_COLOR[b.rank] : '#ffc27a' } };
+}
+
+// ---------------------------------------------------------------- 结算
+const GRADS = {
+  S: ['linear-gradient(180deg, #fff1d6 0%, #ffc27a 58%, #f39a62 100%)', 'rgba(255,194,122,0.45)'],
+  A: ['linear-gradient(180deg, #f3e6ff 0%, #c898ff 60%, #8b46f0 100%)', 'rgba(200,152,255,0.45)'],
+  B: ['linear-gradient(180deg, #e3f0ff 0%, #79b8ff 60%, #3b6fe8 100%)', 'rgba(121,184,255,0.4)'],
+  C: ['linear-gradient(180deg, #f1edf9 0%, #aaa0c1 100%)', 'rgba(170,160,193,0.3)'],
+  D: ['linear-gradient(180deg, #ffc4d3 0%, #ff7b9f 60%, #b6a1ff 100%)', 'rgba(255,123,159,0.35)'],
+};
+const scoreParts = n => { const s7 = String(Math.max(0, Math.round(n))).padStart(7, '0'), lead = (s7.match(/^0*/) || [''])[0].slice(0, 6); return { scoreLead: lead, scoreRest: s7.slice(lead.length) }; };
+export function results(c) {
+  const V = VM(), r = Object.assign({ song: '', diff: 'normal', rank: 'D', score: 0, pb: 0, accuracy: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0 }, c.props.result || {});
+  V.lastResult = r;
+  const g = GRADS[r.rank] || GRADS.S, info = r.rankInfo || {};
+  const songRank = !r.ranked ? t('不上榜') : info.rank ? String(info.rank) + (info.players ? ' / ' + info.players : '') : info.pending || !r.rankInfo ? '…' : '—';
+  return {
+    song: r.song, bpm: r.bpm, diff: r.diff, score: r.score, songRank, diffLabel: t(V.LABEL[r.diff] || r.diff),
+    headline: t({ S: '节奏超棒！', A: '节奏超棒！', B: '打得不错！', C: '差一点点！', D: '多练几次就好！' }[r.rank] || '节奏超棒！'),
+    rank: r.rank, rankGrad: g[0], rankGlow: g[1], ...scoreParts(r.score),
+    newBest: !!r.newBest && !r.target, notBest: !r.newBest && !r.target,
+    beatTarget: !!(r.target && r.score > r.target.score), missTarget: !!(r.target && r.score <= r.target.score),
+    targetName: r.target ? r.target.name : '', targetGap: r.target ? (r.score > r.target.score ? '+' + V.fmt(r.score - r.target.score) : V.fmt(r.target.score - r.score)) : '',
+    delta: '+' + V.fmt(Math.max(0, r.score - r.pb)), pb: V.pad7(r.pb),
+    accuracy: (Math.round(r.accuracy * 10) / 10).toFixed(1) + '%', maxCombo: r.maxCombo,
+    greatMin: r.great > 0 ? '4px' : '0px', goodMin: r.good > 0 ? '4px' : '0px', missMin: r.miss > 0 ? '4px' : '0px',
+    perfect: r.perfect, great: r.great, good: r.good, miss: r.miss,
+  };
+}
+export function resultsFailed(c) {
+  const V = VM(), r = Object.assign({ song: '', diff: 'normal', score: 0, accuracy: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0, survived: 0, total: 1 }, c.props.result || {});
+  const s = Math.max(0, Math.round(r.survived));
+  return { song: r.song, diffLabel: t(V.LABEL[r.diff] || r.diff), ...scoreParts(r.score), survived: String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'),
+    pct: Math.max(1, Math.min(100, Math.round(r.survived / Math.max(1, r.total) * 100))) + '%', accuracy: (Math.round(r.accuracy * 10) / 10).toFixed(1) + '%',
+    maxCombo: r.maxCombo, perfect: r.perfect, great: r.great, good: r.good, miss: r.miss };
+}
+
+// ---------------------------------------------------------------- 暂停 / 设置 / 同步测试 / 按键
+const latencyText = () => { const l = Math.round(Number(VM().settings.latency) || 0); return (l > 0 ? '+' : '') + l; };
+const nudge = (c, d) => () => { const V = VM(); V.setSetting('latency', Math.max(-200, Math.min(400, Math.round((Number(V.settings.latency) || 0) + d)))); c.forceUpdate(); };
+export function pause(c) {
+  const V = VM(), st = c.state || {}, info = Object.assign({ song: '', diff: 'normal', time: '', progress: '0%', score: '0000000', combo: 0, energy: '100%' }, c.props.info || {});
+  const cfg = V.game().config(), s = cfg && V.song(cfg.id), levels = s ? V.levelsOf(s) : V.LEVELS, diff = st.diff || info.diff;
+  V.setPauseDiff(diff);
+  return { info: Object.assign({}, info, { diffLabel: t(V.LABEL[info.diff] || info.diff) }),
+    diffs: levels.map(id => { const on = id === diff; return { label: t(V.LABEL[id]), pressed: on ? 'true' : 'false', bg: on ? 'linear-gradient(90deg, #8b46f0, #3b6fe8)' : 'transparent', color: on ? '#ffffff' : '#aaa0c1', pick: () => c.setState({ diff: id }) }; }),
+    latencyText: latencyText(), minus: nudge(c, -10), plus: nudge(c, 10) };
+}
+export function settings(c) {
+  const V = VM(), orient = V.settings.orient;
+  const defs = [['landscape', '横屏', '视野宽 · 信息全'], ['portrait', '竖屏', '赛道更长 · 单手能玩'], ['auto', '跟随手机', '转到哪边 · 就用哪边']];
+  const orients = defs.map(([id, label, sub]) => { const on = id === orient; return { label: t(label), sub: t(sub), isLand: id === 'landscape', isPort: id === 'portrait', isAuto: id === 'auto',
+    pressed: on ? 'true' : 'false', bw: on ? '2px' : '1px', border: on ? '#c898ff' : 'rgba(200,152,255,0.14)', bg: on ? 'rgba(156,90,247,0.18)' : 'rgba(12,7,26,0.55)', ic: on ? '#faf8ff' : '#8f86a8', ic2: on ? '#79b8ff' : '#5f5680',
+    pick: () => { V.setSetting('orient', id); c.forceUpdate(); } }; });
+  const notes = { landscape: ['横屏：左右显示分数和连击，四条轨道更宽。', '看横屏 →', 'SongSelect.dc.html'], portrait: ['竖屏：赛道拉长，按键垫变大，菜单改成上下排。', '看竖屏 →', 'PortraitSongSelect.dc.html'],
+    auto: ['跟随手机转向，竖着拿就是竖屏版，不再弹「请横屏」。', '去选歌 →', 'SongSelect.dc.html'] }[orient];
+  return { orients, note: t(notes[0]), previewLabel: t(notes[1]), previewHref: notes[2], latencyText: latencyText(), minus: nudge(c, -10), plus: nudge(c, 10) };
+}
+// The sync test: a click every 0.6 s; tap with it. Your median offset becomes the sound delay.
+const BEAT = 0.6, NEED = 8;
+export function syncTest(c) {
+  const V = VM(), st = c.state || {}, taps = st.taps || [];
+  if (!c._clicks) { c._clicks = true; V.audio.unlock().then(() => V.audio.startClicks(BEAT)).catch(() => {}); }
+  const done = taps.length >= NEED;
+  const tap = () => {
+    const a = V.audio; if (!a.ctx || !a.clicking) return;
+    const at = a.ctx.currentTime - (a.ctx.outputLatency || a.ctx.baseLatency || 0), k = Math.round((at - a.startTime) / BEAT), off = at - (a.startTime + k * BEAT);
+    if (k < 1) return;
+    const next = (done ? [] : taps).concat(off);
+    if (next.length >= NEED) { const s = next.slice().sort((x, y) => x - y), med = (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; V.setSetting('latency', Math.max(-200, Math.min(400, Math.round(med * 1000)))); }
+    c.setState({ taps: next });
+  };
+  const l = Math.round(Number(V.settings.latency) || 0);
+  return { dots: Array.from({ length: NEED }, (_, i) => ({ c: i < taps.length ? '#c898ff' : 'rgba(250,248,255,0.12)' })),
+    status: done ? t(l >= 0 ? '你的点击平均晚 {n} 毫秒，判定已自动调整。' : '你的点击平均早 {n} 毫秒，判定已自动调整。', { n: Math.abs(l) }) : t('继续点击…还需 {n} 次', { n: NEED - taps.length }),
+    statusColor: done ? '#79b8ff' : '#faf8ff', latencyText: latencyText(), tap, minus: nudge(c, -10), plus: nudge(c, 10) };
+}
+export function desktopKeys(c) {
+  const V = VM(), st = c.state || {}, DEF = ['Z', 'X', '<', '>'], keys = V.settings.keys;
+  const listening = typeof st.listening === 'number' ? st.listening : -1, msg = st.msg != null ? t(st.msg, st.vars) : t('点一条轨道，再按键盘上的键'), msgColor = st.msgColor || '#8f86a8';
+  const save = (next, m, vars, color) => { V.setSetting('keys', next); c.setState({ listening: -1, msg: m, vars, msgColor: color || '#79b8ff' }); };
+  const mapKey = k => { if (k === ',' || k === '<') return '<'; if (k === '.' || k === '>') return '>'; if (k === ' ') return 'Space'; const arrows = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' }; if (arrows[k]) return arrows[k]; if (k && k.length === 1 && /[a-z0-9]/i.test(k)) return k.toUpperCase(); return null; };
+  const slots = keys.map((key, i) => {
+    const on = i === listening;
+    return { label: t('轨道 {n}', { n: i + 1 }), aria: t('轨道 {n}，当前按键 {k}，点击后按新键', { n: i + 1, k: key }), key: on ? t('按键…') : key, keySize: on ? '15px' : (key.length > 2 ? '18px' : '30px'),
+      keyColor: on ? '#c898ff' : '#faf8ff', hint: t(on ? '按一个键' : '点击修改'), hintColor: on ? '#c898ff' : '#8f86a8', border: on ? '#c898ff' : 'rgba(200,152,255,0.16)', borderStyle: on ? 'dashed' : 'solid', bg: on ? 'rgba(156,90,247,0.16)' : '#160d2c',
+      lanes: [0, 1, 2, 3].map(j => ({ c: j === i ? (on ? '#c898ff' : '#79b8ff') : 'rgba(250,248,255,0.1)' })),
+      listen: () => c.setState({ listening: i, msg: '轨道 {n} 正在等你按键…', vars: { n: i + 1 }, msgColor: '#c898ff' }),
+      onKey: e => {
+        if (listening !== i) return;
+        if (e.key === 'Escape') { e.preventDefault(); c.setState({ listening: -1, msg: '已取消', vars: null, msgColor: '#8f86a8' }); return; }
+        const nk = mapKey(e.key); if (!nk) return;
+        e.preventDefault();
+        const next = keys.slice(), other = next.indexOf(nk);
+        if (other >= 0 && other !== i) { next[other] = next[i]; next[i] = nk; save(next, '「{k}」原本是轨道 {o} 的，已和它互换', { k: nk, o: other + 1 }, '#ffc27a'); return; }
+        next[i] = nk; save(next, '轨道 {n} 改成 {k}，已保存', { n: i + 1, k: nk });
+      } };
+  });
+  const presets = [[DEF, '默认'], [['D', 'F', 'J', 'K'], '双手食指 / 中指'], [['S', 'D', 'K', 'L'], '手大的人'], [['←', '↓', '↑', '→'], '方向键']].map(([k, note]) => {
+    const on = k.join() === keys.join();
+    return { keys: k.join(' '), note: t(note), pressed: on ? 'true' : 'false', border: on ? '#c898ff' : 'rgba(200,152,255,0.18)', bg: on ? 'rgba(156,90,247,0.2)' : 'rgba(12,7,26,0.5)', pick: () => save(k.slice(), '已换成 {k}', { k: k.join(' ') }) };
+  });
+  return { slots, presets, msg, msgColor, reset: () => save(DEF.slice(), '已恢复默认 Z X < >') };
+}
+
+// ---------------------------------------------------------------- 我的歌: 正在准备音符 / 还没准备好
+export function preparing(c) {
+  const p = Math.max(0, Math.min(100, c.props.progress || 0)), n = 60, cut = Math.round(p / 100 * n), bars = [];
+  for (let i = 0; i < n; i++) { const v = Math.abs(Math.sin(i * 0.62) * Math.cos(i * 0.21)) * 0.8 + ((i * 37) % 11) / 55; bars.push({ h: Math.round(6 + v * 44), c: i < cut ? (i % 4 === 0 ? '#79b8ff' : '#ac88ff') : 'rgba(170,160,193,0.22)' }); }
+  const stage = p < 34 ? 0 : p < 78 ? 1 : 2;
+  const steps = ['分析节拍', '找出安静 / 高潮段落', '生成三档谱面'].map((label, i) => { const done = i < stage, active = i === stage;
+    return { label: t(label), done, active, waiting: !done && !active, color: active ? '#faf8ff' : done ? '#aaa0c1' : '#8f86a8', bg: active ? 'rgba(156,90,247,0.16)' : 'rgba(28,18,52,0.6)', border: active ? 'rgba(200,152,255,0.5)' : 'rgba(200,152,255,0.12)' }; });
+  return { bars, scanX: Math.round(14 + p / 100 * 552), steps, title: c.props.title || '' };
+}
+const REASON = { decode: '这个文件打不开，换一首 MP3 或 M4A 试试。', short: '这首歌太短了，至少要 5 秒。', long: '这首歌太长了，最多 15 分钟。', toobig: '文件太大了，最多 80 MB。', analysis: '暂时生成不了这首歌的音符，先玩别的歌，过一会儿再试。' };
+export function prepareFailed(c) { return { title: (c.props.title || '').replace(/\.[^.]+$/, ''), reason: t(REASON[c.props.reason] || REASON.analysis) }; }

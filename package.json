@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "python3 -m http.server 5186 --bind 0.0.0.0 --directory dist",
     "test": "node --test tests/*.test.js",
-    "check": "node --check dist/game.js && node --check dist/audio.js && node --check dist/engine.js && node --check dist/i18n.js && node --check dist/beat-analysis.js && node --check dist/songs.js && node --check dist/classics.js && node --check dist/ranking.js",
-    "tags": "python3 scripts/version-tags.py"
+    "check": "node --check dist/shell.js && node --check dist/vm.js && node --check dist/play.js && node --check dist/screens-logic.js && node --check dist/screens.js && node --check dist/share.js && node --check dist/qrcode.js && node --check dist/analyze-worker.js && node --check dist/audio.js && node --check dist/engine.js && node --check dist/beat-analysis.js && node --check dist/songs.js && node --check dist/classics.js && node --check dist/ranking.js && node --check dist/en.js && node --check \"functions/api/[[path]].js\"",
+    "tags": "python3 scripts/version-tags.py",
+    "design": "node scripts/import-design.mjs && python3 scripts/version-tags.py"
   }
 }

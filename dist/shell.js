@@ -1,0 +1,433 @@
+// VIPERMIX: the design prototype's screens (screens.js) as the game's pages. This file mounts a screen,
+// moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
+// through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
+import SCREENS from './screens.js?v=e0a71a5c56';
+import * as V from './vm.js?v=81f27525a4';
+import { createGame } from './play.js?v=f912b589c2';
+import * as SCREEN_LOGIC from './screens-logic.js?v=783bc161e2';
+
+const T = V.T;
+const SVGNS = 'http://www.w3.org/2000/svg';
+const TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+document.addEventListener('touchstart', () => {}, { passive: true });     // iPhone shows pressed buttons only with a touch listener
+
+// ---------------------------------------------------------------- the design-component runtime
+class DCLogic {
+  constructor() { this.props = {}; this.state = {}; }
+  setState(p) { const patch = typeof p === 'function' ? p(this.state || {}, this.props) : p; this.state = Object.assign({}, this.state || {}, patch); if (this._render) this._render(); }
+  forceUpdate() { if (this._render) this._render(); }
+}
+const DEFS = {};
+for (const [name, d] of Object.entries(SCREENS.screens)) {
+  const tpl = document.createElement('template'); tpl.innerHTML = d.markup;
+  let cls;
+  try { cls = new Function('DCLogic', d.script + '\n;return Component;')(DCLogic); }
+  catch (e) { console.error(name, e); cls = class extends DCLogic { renderVals() { return {}; } }; }
+  DEFS[name] = { title: d.title, w: d.w, h: d.h, tpl, cls };
+}
+const HOLE = /\{\{\s*([^}]*?)\s*\}\}/g;
+function look(expr, scope) {
+  expr = expr.trim();
+  if (expr === 'true') return true; if (expr === 'false') return false; if (expr === 'null') return null;
+  if (/^-?\d+(\.\d+)?$/.test(expr)) return parseFloat(expr);
+  if (/^(['"]).*\1$/.test(expr)) return expr.slice(1, -1);
+  let v = scope; const ks = expr.split('.');
+  for (const k of ks) { if (v == null) return undefined; v = v[k]; }
+  return v;
+}
+const whole = s => { const m = /^\s*\{\{\s*([^}]*?)\s*\}\}\s*$/.exec(s); return m ? m[1] : null; };
+// English: a screen's words are looked up whole (with their {{ holes }}), keeping the spaces around them.
+function tr(s) {
+  if (V.getLang() !== 'en' || !/[一-鿿]/.test(s)) return s;
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s), out = T(m[2]);
+  return out === m[2] ? s : m[1] + out + m[3];
+}
+const interp = (s, scope) => (s.indexOf('{{') < 0 ? s : s.replace(HOLE, (_, e) => { const v = look(e, scope); return v == null ? '' : String(v); }));
+const attrVal = (s, scope) => { const w = whole(s); return w != null ? look(w, scope) : interp(s, scope); };
+const camel = s => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+const cleanStyle = v => v.replace(/(-webkit-)?backdrop-filter\s*:[^;]*;?/g, '');
+const SAID = new Set(['aria-label', 'placeholder', 'title', 'alt']);
+function renderNodes(src, scope, parent) {
+  for (const n of src.childNodes) {
+    if (n.nodeType === 3) { parent.appendChild(document.createTextNode(interp(tr(n.nodeValue), scope))); continue; }
+    if (n.nodeType !== 1) continue;
+    const tag = n.localName;
+    if (tag === 'sc-for') {
+      const list = look(whole(n.getAttribute('list') || '') || '', scope) || [], as = n.getAttribute('as') || 'item';
+      for (let j = 0; j < list.length; j++) { const s2 = Object.create(scope); s2[as] = list[j]; s2.$index = j; renderNodes(n, s2, parent); }
+      continue;
+    }
+    if (tag === 'sc-if') { if (attrVal(n.getAttribute('value') || '', scope)) renderNodes(n, scope, parent); continue; }
+    if (tag === 'dc-import') {
+      const props = {};
+      for (const at of n.attributes) { if (at.name === 'name' || at.name.indexOf('hint-') === 0) continue; props[camel(at.name)] = attrVal(at.value, scope); }
+      const host = document.createElement('div'); host.style.display = 'contents'; host.className = 'dc-' + n.getAttribute('name');
+      mount(n.getAttribute('name') + '.dc.html', props, host);
+      parent.appendChild(host);
+      continue;
+    }
+    const el = n.namespaceURI === SVGNS ? document.createElementNS(SVGNS, tag) : document.createElement(tag);
+    let blurred = false;
+    for (const att of n.attributes) {
+      const nm = att.name, val = att.value;
+      if (nm.indexOf('hint-') === 0) continue;
+      if (nm === 'filter' && n.namespaceURI === SVGNS) { if (/blur/.test(val)) blurred = true; continue; }
+      if (/^on[a-z]+$/.test(nm) && whole(val) != null) {
+        const fn = look(whole(val), scope);
+        if (typeof fn === 'function') { const evn = nm.slice(2); el.addEventListener(evn, e => { if (evn === 'keydown') e.stopPropagation(); fn(e); }); }
+        continue;
+      }
+      let v = attrVal(SAID.has(nm) ? tr(val) : val, scope);
+      if (v === false || v == null) continue;
+      v = v === true ? '' : String(v);
+      if (nm === 'style') v = cleanStyle(v);
+      if (nm === 'value' && tag === 'input') el.value = v;
+      el.setAttribute(nm, v);
+    }
+    if (blurred) el.setAttribute('opacity', String(parseFloat(el.getAttribute('opacity') || '1') * 0.32));
+    renderNodes(n, scope, el);
+    parent.appendChild(el);
+  }
+}
+// A redraw keeps what the player was doing: lists stay scrolled, the search box keeps focus and caret.
+const pathOf = (el, host) => { const p = []; while (el && el !== host) { p.unshift(Array.prototype.indexOf.call(el.parentNode.childNodes, el)); el = el.parentNode; } return el === host ? p : null; };
+const atPath = (host, p) => { let el = host; for (const i of p) { el = el && el.childNodes[i]; } return el || null; };
+function mount(file, props, host) {
+  const d = DEFS[file];
+  if (!d) { host.textContent = T('缺少画面') + ' ' + file; return null; }
+  const inst = new d.cls(); inst.props = props || {};
+  inst._render = () => {
+    let vals = {};
+    try { vals = inst.renderVals ? (inst.renderVals() || {}) : {}; } catch (e) { console.error(file, e); }
+    const keep = [];
+    host.querySelectorAll('*').forEach(el => { if (el.scrollTop || el.scrollLeft) keep.push([pathOf(el, host), el.scrollTop, el.scrollLeft]); });
+    const act = document.activeElement, focus = act && host.contains(act) ? [pathOf(act, host), act.selectionStart, act.selectionEnd] : null;
+    const frag = document.createDocumentFragment(); renderNodes(d.tpl.content, vals, frag); host.replaceChildren(frag);
+    for (const [p, top, left] of keep) { const el = p && atPath(host, p); if (el) { el.scrollTop = top; el.scrollLeft = left; } }
+    if (focus && focus[0]) { const el = atPath(host, focus[0]); if (el && el.focus) { el.focus({ preventScroll: true }); try { if (focus[1] != null) el.setSelectionRange(focus[1], focus[2]); } catch {} } }
+    decorate(host);
+  };
+  inst._render();
+  return inst;
+}
+// What every screen shares: the 中文 / EN switch, the link back to vipermix.cc.
+function decorate(host) {
+  host.querySelectorAll('button').forEach(b => {
+    const k = b.textContent.trim();
+    if (k !== '中文' && k !== 'EN') return;
+    const on = (k === 'EN') === (V.getLang() === 'en');
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.style.background = on ? '#faf8ff' : 'transparent'; b.style.color = on ? '#120a24' : '#aaa0c1'; b.style.fontWeight = on ? '700' : '600';
+    b.onclick = e => { e.preventDefault(); if (!on) { V.setLang(k === 'EN' ? 'en' : 'zh'); redrawAll(); } };
+  });
+  host.querySelectorAll('a[href="#"]').forEach(a => { if (/VIPERMIX/.test(a.textContent)) { a.href = 'https://vipermix.cc'; } });
+}
+
+// ---------------------------------------------------------------- screens, layers, navigation
+const rootEl = document.getElementById('root');
+let curLayer = null, cur = null, curInst = null, timers = [], navStack = [];
+const PLAY = { 'Countdown.dc.html': 1, 'Gameplay.dc.html': 1, 'Fever.dc.html': 1, 'Portrait.dc.html': 1, 'Desktop.dc.html': 1, 'GameplayChase.dc.html': 1 };
+const P_MAP = { 'Main.dc.html': 'PortraitMain.dc.html', 'Rotate.dc.html': 'PortraitMain.dc.html', 'SongSelect.dc.html': 'PortraitSongSelect.dc.html', 'SongSelectEmpty.dc.html': 'PortraitSongSelect.dc.html', 'Difficulty.dc.html': 'PortraitSongSelect.dc.html',
+  'Leaderboard.dc.html': 'PortraitLeaderboard.dc.html', 'LeaderboardPlayer.dc.html': 'PortraitLeaderboardPlayer.dc.html', 'Preparing.dc.html': 'PortraitPreparing.dc.html', 'PrepareFailed.dc.html': 'PortraitPrepareFailed.dc.html',
+  'Results.dc.html': 'PortraitResults.dc.html', 'ResultsBeat.dc.html': 'PortraitResults.dc.html', 'ResultsPlus.dc.html': 'PortraitResults.dc.html', 'ResultsFailed.dc.html': 'PortraitResultsFailed.dc.html', 'Help.dc.html': 'PortraitHelp.dc.html',
+  'Settings.dc.html': 'PortraitSettings.dc.html', 'SyncTest.dc.html': 'PortraitSyncTest.dc.html', 'AudioError.dc.html': 'PortraitAudioError.dc.html', 'Pause.dc.html': 'PortraitPause.dc.html' };
+const L_MAP = { 'PortraitMain.dc.html': 'Main.dc.html', 'Rotate.dc.html': 'Main.dc.html', 'PortraitSongSelect.dc.html': 'SongSelect.dc.html', 'PortraitLeaderboard.dc.html': 'Leaderboard.dc.html', 'PortraitLeaderboardPlayer.dc.html': 'LeaderboardPlayer.dc.html',
+  'PortraitLeaderboardSong.dc.html': 'Leaderboard.dc.html', 'PortraitPreparing.dc.html': 'Preparing.dc.html', 'PortraitPrepareFailed.dc.html': 'PrepareFailed.dc.html', 'PortraitResults.dc.html': 'Results.dc.html', 'PortraitResultsFailed.dc.html': 'ResultsFailed.dc.html',
+  'PortraitHelp.dc.html': 'Help.dc.html', 'PortraitSettings.dc.html': 'Settings.dc.html', 'PortraitSyncTest.dc.html': 'SyncTest.dc.html', 'PortraitAudioError.dc.html': 'AudioError.dc.html', 'PortraitPause.dc.html': 'Pause.dc.html', 'ShareCard.dc.html': 'Results.dc.html' };
+function portraitProps(src, props) {
+  if (src === 'SongSelectEmpty.dc.html') return Object.assign({ empty: true, startTab: 'mine', showSheet: false }, props || {});
+  if (src === 'SongSelect.dc.html') return Object.assign({ showSheet: false }, props || {});
+  if (src === 'Difficulty.dc.html') return Object.assign({ showSheet: true }, props || {});
+  return props;
+}
+function mapOrient(name, props) {
+  if (wantPortrait()) { if (P_MAP[name]) return [P_MAP[name], portraitProps(name, props)]; }
+  else if (L_MAP[name]) return [L_MAP[name], props];
+  return [name, props];
+}
+const stem = f => f.replace(/\.dc\.html$/, '');
+const isPortraitScreen = f => { const d = DEFS[f]; return !!(d && d.h > d.w); };
+const wantPortrait = () => V.settings.orient === 'portrait' || (V.settings.orient === 'auto' && window.innerHeight > window.innerWidth * 1.1);
+const DESK = !TOUCH;
+if (DESK) document.body.classList.add('desk');
+function fitFrame(frame, d) {
+  const vw = window.innerWidth, vh = window.innerHeight, reserve = DESK && vh > 640 ? 64 : 0;
+  let s = Math.min(vw / d.w, (vh - reserve) / d.h);
+  if (DESK) s = Math.min(s, d.w >= 1400 ? 1 : 1.15);
+  const windowed = d.w * s < vw - 2 || d.h * s < vh - 2;
+  frame.style.width = d.w + 'px'; frame.style.height = d.h + 'px';
+  frame.style.transform = 'translate(-50%,' + (reserve ? 'calc(-50% - ' + Math.round(reserve / 2) + 'px)' : '-50%') + ') scale(' + s + ')';
+  frame.style.borderRadius = (windowed ? (d.w <= 400 ? 40 : d.w <= 900 ? 24 : 16) : 0) + 'px';
+  frame.classList.toggle('windowed', windowed && DESK);
+  document.body.classList.toggle('roomy', reserve > 0);
+}
+function drawBg() {
+  const cv = document.getElementById('bg'), w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#150927'); g.addColorStop(0.6, '#0f0820'); g.addColorStop(1, '#0a0616'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  let x = 7; const rnd = () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; };
+  c.fillStyle = '#faf8ff'; for (let i = 0; i < 70; i++) { c.globalAlpha = 0.1 + rnd() * 0.4; c.beginPath(); c.arc(rnd() * w, rnd() * h * 0.7, 0.5 + rnd(), 0, 6.2832); c.fill(); }
+  c.globalAlpha = 1; const cx = w / 2, fy = h * 0.16, nw = Math.min(w * 0.5, 720), fw = nw * 0.3;
+  c.save(); c.translate(cx, fy); c.scale(1, 0.2); const rg = c.createRadialGradient(0, 0, 0, 0, 0, nw * 0.7); rg.addColorStop(0, 'rgba(156,90,247,0.3)'); rg.addColorStop(1, 'rgba(156,90,247,0)'); c.fillStyle = rg; c.beginPath(); c.arc(0, 0, nw * 0.7, 0, 6.2832); c.fill(); c.restore();
+  const tg = c.createLinearGradient(0, fy, 0, h); tg.addColorStop(0, 'rgba(28,18,52,0)'); tg.addColorStop(1, 'rgba(36,23,67,0.7)'); c.fillStyle = tg;
+  c.beginPath(); c.moveTo(cx - fw / 2, fy); c.lineTo(cx + fw / 2, fy); c.lineTo(cx + nw / 2 * 1.3, h); c.lineTo(cx - nw / 2 * 1.3, h); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(200,152,255,0.25)'; c.lineWidth = 1.5; [-1, 1].forEach(sg => { c.beginPath(); c.moveTo(cx + sg * fw / 2, fy); c.lineTo(cx + sg * nw / 2 * 1.3, h); c.stroke(); });
+  c.strokeStyle = 'rgba(200,152,255,0.1)'; c.lineWidth = 1; [-0.5, 0, 0.5].forEach(k => { c.beginPath(); c.moveTo(cx + k * fw / 2, fy); c.lineTo(cx + k * nw / 2 * 1.3, h); c.stroke(); });
+}
+drawBg();
+function swapLayer(layer) {
+  const old = curLayer; curLayer = layer;
+  if (REDUCED) layer.classList.remove('enter');
+  else requestAnimationFrame(() => requestAnimationFrame(() => layer.classList.remove('enter')));
+  if (old && old !== layer) { old.classList.add('leave'); setTimeout(() => { if (old.parentNode) old.parentNode.removeChild(old); }, REDUCED ? 0 : 260); }
+}
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+function show(name, props, opts) {
+  opts = opts || {};
+  timers.forEach(clearTimeout); timers = [];
+  V.audio.stopPreview(); V.audio.stopClicks();
+  if (Game.active) Game.stop();
+  document.body.classList.remove('playing');
+  if (!DEFS[name]) name = 'Main.dc.html';
+  if (!opts.exact) [name, props] = mapOrient(name, props);
+  const layer = document.createElement('div'); layer.className = 'layer enter';
+  const frame = document.createElement('div'); frame.className = 'frame';
+  layer.appendChild(frame); rootEl.appendChild(layer);
+  layer._frame = frame; layer._def = DEFS[name];
+  cur = name;
+  curInst = mount(name, props || {}, frame); layer._inst = curInst;
+  fitFrame(frame, DEFS[name]);
+  swapLayer(layer);
+  document.title = T(DEFS[name].title.replace(/（.*$/, '')) + ' · VIPERMIX';
+  if (!opts.fromBack) { navStack.push({ name, props: props || null }); if (navStack.length > 40) navStack.shift(); }
+  if (!opts.fromPop) { try { history.pushState({ s: stem(name) }, '', '#' + stem(name)); } catch {} }
+  return curInst;
+}
+// Draw the current screen again (new data arrived, the language changed); pause/sync overlays too.
+function redrawAll() {
+  if (curLayer && curLayer._inst && curLayer._inst._render) curLayer._inst._render();
+  document.querySelectorAll('.overlay').forEach(o => o._inst && o._inst._render && o._inst._render());
+  document.documentElement.lang = V.getLang() === 'en' ? 'en' : 'zh-CN';
+  keysHint();
+}
+V.onDataChange(() => { if (!Game.active || Game.paused) redrawAll(); });
+
+// ---------------------------------------------------------------- playing a song
+let starting = 0;
+async function startGame(s, portrait) {
+  const song = V.song(s.song);
+  if (!song) { say(T('找不到这首歌')); return; }
+  const diff = V.levelsOf(song).includes(s.diff) ? s.diff : V.levelsOf(song)[0];
+  const target = s.targetName ? { name: s.targetName, score: +s.targetScore || 0 } : null;
+  const go = ++starting;
+  Game.unlock(); V.audio.unlock().catch(() => {});
+  timers.forEach(clearTimeout); timers = [];
+  V.audio.stopPreview();
+  let real = null;
+  if (song.kind !== 'synth') {
+    say(T('正在载入 {name}…', { name: V.titleOf(song) }), 20000);
+    try { real = await V.prepare(song, diff); }
+    catch (e) { say(''); if (go === starting) show('AudioError.dc.html', { song: V.titleOf(song) }); return; }
+    say('');
+  }
+  if (go !== starting) return;
+  V.setLast(song.id, diff);
+  const cfg = { id: song.id, song: V.titleOf(song), bpm: song.bpm, diff, target, real, kind: song.kind };
+  cur = 'PLAY';
+  document.body.classList.add('playing');
+  Game.start(cfg, { portrait });
+  try { history.pushState({ s: 'play' }, '', '#play'); } catch {}
+}
+const gamePortraitFor = from => V.settings.orient === 'portrait' || (V.settings.orient !== 'landscape' && (window.innerHeight > window.innerWidth * 1.1 || isPortraitScreen(from)));
+let pauseDiff = null, previewId = null, shareModule = null;
+// A finished game: best score on this device, then the online ranking (a name is asked for once).
+function finished(res, port) {
+  const song = V.song(res.id);
+  res.newBest = V.saveBest(res.id, res.diff, res) && !res.target;
+  res.rankInfo = null; res.ranked = V.ranked(song);
+  V.setSetting('tapShift', res.tapShift || 0);
+  const inst = show(port ? 'PortraitResults.dc.html' : 'Results.dc.html', { result: res }, { exact: true });
+  VM.lastResult = res;
+  (shareModule || (shareModule = import('./share.js?v=820cc4a110'))).then(m => m.prepare(res)).catch(() => {});
+  if (res.ranked) sendPlay(res, song, inst);
+}
+function failed(res, port) {
+  const song = V.song(res.id);
+  V.setSetting('tapShift', res.tapShift || 0);
+  show(port ? 'PortraitResultsFailed.dc.html' : 'ResultsFailed.dc.html', { result: res }, { exact: true });
+  if (V.ranked(song) && V.me().name) V.submit(Object.assign({}, res, { rank: '' }), song).catch(() => {});
+}
+async function sendPlay(res, song, inst) {
+  if (!V.me().name) { const name = await askName(); if (!name) { res.rankInfo = { offline: true, noName: true }; inst && inst._render(); return; } }
+  res.rankInfo = { pending: true }; inst && inst._render();
+  try { res.rankInfo = await V.submit(res, song); }
+  catch { res.rankInfo = { offline: true }; }
+  if (inst && inst._render) inst._render();
+}
+// The one thing the design has no screen for: the name you go by on the boards. Asked once.
+function askName() {
+  return new Promise(resolve => {
+    const box = document.createElement('div'); box.className = 'ask';
+    box.innerHTML = `<form class="ask-card" role="dialog" aria-modal="true" aria-labelledby="askTitle"><h2 id="askTitle">${T('给自己起个名字')}</h2>
+      <p>${T('排行榜上显示这个名字，之后可以改。')}</p><input id="askNameInput" maxlength="20" autocomplete="nickname" placeholder="${T('比如 kira.beats')}" required>
+      <div class="ask-row"><button type="button" class="ask-skip">${T('先不上榜')}</button><button type="submit" class="ask-go">${T('上榜')}</button></div></form>`;
+    document.body.appendChild(box);
+    const input = box.querySelector('input'); setTimeout(() => input.focus(), 50);
+    const done = v => { box.remove(); resolve(v); };
+    box.querySelector('.ask-skip').onclick = () => done('');
+    box.querySelector('form').onsubmit = e => { e.preventDefault(); const p = V.setName(input.value); if (p.name) done(p.name); else input.focus(); };
+  });
+}
+
+// ---------------------------------------------------------------- the game (play.js)
+const Game = createGame({
+  rootEl, swapLayer, T, TOUCH, REDUCED, debug: /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]test\b/.test(location.search), mount: (f, p, h) => mount(f, p, h), DEFS, P_MAP, fitFrame,
+  keys: () => V.settings.keys, latency: () => Number(V.settings.latency) || 0, tapShift: () => Number(V.settings.tapShift) || 0,
+  sound: () => V.settings.sound !== false, setSound: v => V.setSetting('sound', v), syncStep: V.syncStep,
+  maxScore: V.maxScore, best: c => (V.best(c.id, c.diff) || {}).score || 0,
+  buzz, finished, failed, pauseDiff: () => pauseDiff, stopClicks: () => V.audio.stopClicks(),
+  restart: (c, portrait) => { startGame({ song: c.id, diff: c.diff, targetName: c.target && c.target.name, targetScore: c.target && c.target.score }, portrait); },
+  go: file => { if (PLAY[file]) { const c = Game.config(); startGame({ song: c.id, diff: c.diff }, Game.isPortrait()); } else show(file, null, {}); },
+});
+// A light buzz on every press: phones that can vibrate do (Android); iPhone (iOS 18 and later) gets the
+// system's light tap through a hidden switch control, the only haptic Safari allows a page.
+let hapticLabel = null;
+function buzz() {
+  if (!TOUCH) return;
+  if (navigator.vibrate) { try { navigator.vibrate(9); } catch {} return; }
+  if (!hapticLabel) { const input = document.createElement('input'); input.type = 'checkbox'; input.setAttribute('switch', ''); input.id = 'hapticSwitch'; input.hidden = true; hapticLabel = document.createElement('label'); hapticLabel.htmlFor = 'hapticSwitch'; hapticLabel.hidden = true; document.body.append(input, hapticLabel); }
+  hapticLabel.click();
+}
+
+// ---------------------------------------------------------------- links in the screens
+rootEl.addEventListener('click', e => {
+  const a = e.target.closest('a[href]');
+  if (!a || !rootEl.contains(a)) return;
+  const h = a.getAttribute('href') || '';
+  if (/^https?:/.test(h)) { e.preventDefault(); window.open(h, '_blank', 'noopener'); return; }
+  e.preventDefault();
+  if (a.dataset.action) { const fn = VM.actions[a.dataset.action]; if (fn) fn(a.dataset, a); return; }
+  if (!/\.dc\.html$/.test(h)) return;
+  const file = h.split('/').pop();
+  if (a.closest('.overlay')) { Game.overlayNav(file, a); return; }
+  const ds = a.dataset || {};
+  if (ds.back && navStack.length > 1) { navStack.pop(); const prev = navStack[navStack.length - 1]; show(prev.name, prev.props, { fromBack: true }); return; }
+  if (file === 'Leaderboard.dc.html' && (ds.song || ds.player)) {
+    const lp = {};
+    if (ds.song) { lp.song = ds.song; lp.songDiff = ds.diff || 'normal'; }
+    if (ds.player) lp.openPlayer = ds.player;
+    show('Leaderboard.dc.html', lp, {}); return;
+  }
+  if (cur === 'Rotate.dc.html' && file === 'PortraitSongSelect.dc.html') V.setSetting('orient', 'portrait');
+  if (PLAY[file]) { const l = V.last(); startGame({ song: ds.song || (l && l.song.id), diff: ds.diff || (l && l.diff), targetName: ds.targetName, targetScore: ds.targetScore }, file === 'Portrait.dc.html' || gamePortraitFor(cur)); return; }
+  if (file === 'ShareCard.dc.html') { VM.share(VM.lastResult); return; }
+  show(file, ds.song ? { song: ds.song } : null, {});
+});
+window.addEventListener('popstate', () => {
+  const h = location.hash.slice(1);
+  if (h === 'play') { if (!Game.active) show('Main.dc.html', null, { fromPop: true }); return; }
+  if (Game.active) Game.stop();
+  show((h || 'Main') + '.dc.html', null, { fromPop: true });
+});
+window.addEventListener('resize', () => {
+  drawBg();
+  if (Game.active) { Game.resize(); return; }
+  // Turning the phone switches between the sideways and upright version of the same screen.
+  if (cur && V.settings.orient === 'auto') {
+    const want = wantPortrait(), is = isPortraitScreen(cur), twin = want && !is ? P_MAP[cur] : !want && is ? L_MAP[cur] : null;
+    if (twin && DEFS[twin]) { const keep = curLayer && curLayer._inst ? curLayer._inst.props : null; show(twin, keep, { exact: true, fromBack: true }); return; }
+  }
+  if (curLayer && curLayer._frame) fitFrame(curLayer._frame, curLayer._def);
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (Game.active) Game.pause(); V.audio.stopPreview(); } });
+
+// ---------------------------------------------------------------- keyboard (computer)
+document.addEventListener('keydown', e => {
+  if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (document.querySelector('.ask')) return;
+  if (Game.active) { if (Game.key(e, true)) e.preventDefault(); return; }
+  if (curLayer && curLayer._frame) { if (menuKey(e, curLayer._frame)) e.preventDefault(); }
+});
+document.addEventListener('keyup', e => { if (Game.active) Game.key(e, false); });
+const visible = el => !!(el && el.getClientRects().length);
+function menuKey(e, fr) {
+  const dlg = fr.querySelector('[role="dialog"]'), scope = dlg || fr;
+  if (e.key === 'Escape') {
+    const x = dlg && dlg.querySelector('button[aria-label^="关闭"], button[aria-label^="Close"]');
+    if (x) { x.click(); return true; }
+    const back = Array.prototype.find.call(fr.querySelectorAll('a[href]'), a => /返回|退出|完成|Back|Exit|Done/.test(a.textContent) && visible(a));
+    if (back) { back.click(); return true; }
+    return false;
+  }
+  if (e.key === 'Enter') {
+    if (document.activeElement && fr.contains(document.activeElement) && /^(A|BUTTON)$/.test(document.activeElement.tagName)) return false;
+    const primary = Array.prototype.find.call(scope.querySelectorAll('a[href]'), a => /8b46f0/.test(a.getAttribute('style') || '') && visible(a));
+    if (primary) { primary.click(); return true; }
+    return false;
+  }
+  if (e.key === '1' || e.key === '2' || e.key === '3') {
+    const name = T(['轻松', '普通', '高手'][+e.key - 1]);
+    const b = Array.prototype.find.call(scope.querySelectorAll('button'), bt => bt.textContent.indexOf(name) >= 0 && visible(bt));
+    if (b) { b.click(); return true; }
+    return false;
+  }
+  if (e.key === '/') { const inp = fr.querySelector('input[type="search"]'); if (inp) { inp.focus(); return true; } }
+  return false;
+}
+function keysHint() {
+  const el = document.getElementById('keys'); if (!el) return;
+  el.innerHTML = [['Enter', T('开始 / 确认')], ['1 2 3', T('选难度')], ['Esc', T('返回 / 关闭')], ['/', T('搜歌')]].map(([k, v]) => `<span><b>${k}</b>${v}</span>`).join('');
+}
+
+// ---------------------------------------------------------------- toast
+const toast = document.getElementById('toast');
+let toastTimer = 0;
+function say(text, ms = 2600) { clearTimeout(toastTimer); if (!text) { toast.style.opacity = '0'; return; } toast.textContent = text; toast.style.opacity = '1'; toastTimer = setTimeout(() => { toast.style.opacity = '0'; }, ms); }
+
+// ---------------------------------------------------------------- window.VM: what the screens' scripts use
+const VM = window.VM = Object.assign({}, V, {
+  TOUCH, screens: SCREEN_LOGIC, go: (name, props) => show(name, props || null, {}), redraw: redrawAll, say,
+  back: () => { if (navStack.length > 1) { navStack.pop(); const prev = navStack[navStack.length - 1]; show(prev.name, prev.props, { fromBack: true }); } else show('Main.dc.html'); },
+  play: (o, portrait) => startGame(o, portrait == null ? gamePortraitFor(cur) : portrait),
+  setPauseDiff: d => { pauseDiff = d; }, game: () => Game, current: () => cur,
+  wantPortrait, actions: {}, lastResult: null,
+  // Your own song: pick a file, then the "正在准备音符" screen while it's analysed.
+  pickSong() {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = 'audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac';
+    input.onchange = async () => {
+      const file = input.files && input.files[0]; if (!file) return;
+      V.audio.unlock().catch(() => {});
+      const inst = show('Preparing.dc.html', { progress: 0, title: file.name.replace(/\.[^.]+$/, '') }, {});
+      try {
+        const s = await V.addSong(file, p => { if (inst && cur && /Preparing/.test(cur)) { inst.props = Object.assign({}, inst.props, { progress: p }); inst._render(); } });
+        if (/Preparing/.test(cur || '')) show('SongSelect.dc.html', { startTab: 'mine', openSong: s.id }, {});
+      } catch (e) {
+        if (/Preparing/.test(cur || '')) show('PrepareFailed.dc.html', { reason: e.code || 'analysis', title: file.name }, {});
+      }
+    };
+    input.click();
+  },
+  // 试听: 20 seconds from the song's peak (or its start), on repeat until stopped.
+  previewing: id => previewId === id && !!V.audio.previewTrack,
+  async preview(s) {
+    previewId = s.id;
+    await V.audio.unlock();
+    const buffer = s.kind === 'synth' ? await Game.renderSynth({ song: s.title, bpm: s.bpm, diff: 'normal' }) : (await V.prepare(s, V.levelsOf(s)[0])).buffer;
+    if (previewId !== s.id) return;
+    const real = s.kind === 'recorded' || s.kind === 'upload' ? await V.prepare(s, 'normal') : null;
+    const from = real && real.climax ? Math.max(0, real.climax - 4) : s.kind === 'synth' || s.kind === 'classical' ? 0 : Math.min(30, s.duration * 0.25);
+    V.audio.preview({ buffer }, from, 20);
+  },
+  share: res => (shareModule || (shareModule = import('./share.js?v=820cc4a110'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
+});
+keysHint();
+
+// ---------------------------------------------------------------- boot
+V.loadMine().then(() => redrawAll());
+let startScreen = location.hash ? location.hash.slice(1) + '.dc.html' : 'Main.dc.html';
+if (!DEFS[startScreen] || startScreen === 'play.dc.html' || PLAY[startScreen]) startScreen = 'Main.dc.html';
+try { history.replaceState({ s: stem(startScreen) }, '', '#' + stem(startScreen)); } catch {}
+document.documentElement.lang = V.getLang() === 'en' ? 'en' : 'zh-CN';
+show(startScreen, null, { fromPop: true });
