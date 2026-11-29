@@ -12,7 +12,7 @@ export async function drawCard(res) {
   const V = window.VM, T = V.T, url = location.origin + '/', host = location.host;
   const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
   const c = cv.getContext('2d'); c.scale(S, S);
-  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#000000'); bg.addColorStop(0.55, '#000000'); bg.addColorStop(1, '#000000'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1a0d33'); bg.addColorStop(0.55, '#120a24'); bg.addColorStop(1, '#0d0719'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
   // a soft glow behind the grade, and the track's lines fanning down
   const glow = c.createRadialGradient(W / 2, 250, 0, W / 2, 250, 220); glow.addColorStop(0, 'rgba(94,92,230,0.28)'); glow.addColorStop(1, 'rgba(94,92,230,0)'); c.fillStyle = glow; c.fillRect(0, 0, W, H);
   c.strokeStyle = 'rgba(255,255,255,0.07)'; c.lineWidth = 1;
@@ -46,10 +46,10 @@ export async function drawCard(res) {
   c.textAlign = 'center';
   stats.forEach(([v, label, color], i) => { const x = 24 + (W - 48) * (i + 0.5) / 3; c.font = `700 17px ${MONO}`; c.fillStyle = color; c.fillText(v, x, 462); c.font = `11px ${UI}`; c.fillStyle = '#a1a1a6'; c.fillText(label, x, 480); });
   // bottom: QR code to the game
-  c.fillStyle = 'rgba(22,22,24,0.85)'; rr(c, 24, H - 96, W - 48, 72, 16); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.11)'; c.stroke();
+  c.fillStyle = 'rgba(18,10,36,0.85)'; rr(c, 24, H - 96, W - 48, 72, 16); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.11)'; c.stroke();
   c.fillStyle = '#f5f5f7'; rr(c, 34, H - 86, 52, 52, 10); c.fill();
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
-  const n = qr.getModuleCount(), cell = 44 / n; c.fillStyle = '#000000';
+  const n = qr.getModuleCount(), cell = 44 / n; c.fillStyle = '#120a24';
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) c.fillRect(38 + x * cell, H - 82 + y * cell, cell + 0.05, cell + 0.05);
   c.textAlign = 'left'; c.fillStyle = '#f5f5f7'; c.font = `700 13px ${UI}`; c.fillText(T('来挑战我的分数'), 98, H - 63);
   c.fillStyle = '#a1a1a6'; c.font = `11px ${MONO}`; c.fillText(host, 98, H - 44);

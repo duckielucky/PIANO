@@ -1,10 +1,10 @@
 // VIPERMIX: the design prototype's screens (screens.js) as the game's pages. This file mounts a screen,
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
-import SCREENS from './screens.js?v=1edc62e5ce';
+import SCREENS from './screens.js?v=0a5c7930e2';
 import * as V from './vm.js?v=8ffb0cfa88';
-import { createGame } from './play.js?v=42d6d0155d';
-import * as SCREEN_LOGIC from './screens-logic.js?v=a25c62cf03';
+import { createGame } from './play.js?v=f03b43c95a';
+import * as SCREEN_LOGIC from './screens-logic.js?v=1907c8741c';
 
 const T = V.T;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -118,7 +118,7 @@ function decorate(host) {
     if (k !== '中文' && k !== 'EN') return;
     const on = (k === 'EN') === (V.getLang() === 'en');
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    b.style.background = on ? '#f5f5f7' : 'transparent'; b.style.color = on ? '#000000' : '#a1a1a6'; b.style.fontWeight = on ? '700' : '600';
+    b.style.background = on ? '#f5f5f7' : 'transparent'; b.style.color = on ? '#120a24' : '#a1a1a6'; b.style.fontWeight = on ? '700' : '600';
     b.onclick = e => { e.preventDefault(); if (!on) { V.setLang(k === 'EN' ? 'en' : 'zh'); redrawAll(); } };
   });
   host.querySelectorAll('a[href="#"]').forEach(a => { if (/VIPERMIX/.test(a.textContent)) { a.href = 'https://vipermix.cc'; } });
@@ -166,8 +166,13 @@ function drawBg() {
   const cv = document.getElementById('bg'), w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // plain black, with the faintest lift at the top, the way Apple's dark pages sit
-  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0d0d0f'); g.addColorStop(0.5, '#000000'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  // the design's deep purple, with the faint track lines (no stars, no haze)
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#150927'); g.addColorStop(0.6, '#0f0820'); g.addColorStop(1, '#0a0616'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  const cx = w / 2, fy = h * 0.16, nw = Math.min(w * 0.5, 720), fw = nw * 0.3;
+  const tg = c.createLinearGradient(0, fy, 0, h); tg.addColorStop(0, 'rgba(28,18,52,0)'); tg.addColorStop(1, 'rgba(36,23,67,0.7)'); c.fillStyle = tg;
+  c.beginPath(); c.moveTo(cx - fw / 2, fy); c.lineTo(cx + fw / 2, fy); c.lineTo(cx + nw / 2 * 1.3, h); c.lineTo(cx - nw / 2 * 1.3, h); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.14)'; c.lineWidth = 1.5; [-1, 1].forEach(sg => { c.beginPath(); c.moveTo(cx + sg * fw / 2, fy); c.lineTo(cx + sg * nw / 2 * 1.3, h); c.stroke(); });
+  c.strokeStyle = 'rgba(255,255,255,0.06)'; c.lineWidth = 1; [-0.5, 0, 0.5].forEach(k => { c.beginPath(); c.moveTo(cx + k * fw / 2, fy); c.lineTo(cx + k * nw / 2 * 1.3, h); c.stroke(); });
 }
 drawBg();
 function swapLayer(layer) {
@@ -243,7 +248,7 @@ function finished(res, port) {
   V.setSetting('tapShift', res.tapShift || 0);
   const inst = show(port ? 'PortraitResults.dc.html' : 'Results.dc.html', { result: res }, { exact: true });
   VM.lastResult = res;
-  (shareModule || (shareModule = import('./share.js?v=167ecfbbfc'))).then(m => m.prepare(res)).catch(() => {});
+  (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.prepare(res)).catch(() => {});
   if (res.ranked) sendPlay(res, song, inst);
 }
 function failed(res, port) {
@@ -293,6 +298,37 @@ function buzz() {
   if (!hapticLabel) { const input = document.createElement('input'); input.type = 'checkbox'; input.setAttribute('switch', ''); input.id = 'hapticSwitch'; input.hidden = true; hapticLabel = document.createElement('label'); hapticLabel.htmlFor = 'hapticSwitch'; hapticLabel.hidden = true; document.body.append(input, hapticLabel); }
   hapticLabel.click();
 }
+
+// ---------------------------------------------------------------- a press you can see and feel
+// Every button and link dips and brightens under the finger, a soft light spreads from where it was touched,
+// and phones that can give a light tap. A quick tap still shows it for a moment.
+const PRESSABLE = 'a[href], button, [role="button"], label[for], .gbtn';
+let pressed = null;
+function pressOn(el, x, y) {
+  pressOff(true);
+  const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return;
+  pressed = el; el._at = performance.now();
+  el.style.setProperty('--press', r.width > 260 || r.height > 120 ? '0.98' : '0.94');
+  el.classList.add('is-pressed');
+  if (REDUCED) return;
+  const k = el.offsetWidth ? r.width / el.offsetWidth : 1, radius = getComputedStyle(el).borderRadius.replace(/([\d.]+)px/g, (m, n) => n * k + 'px');
+  const fx = document.createElement('span'), dot = document.createElement('i'), d = Math.hypot(r.width, r.height) * 2;
+  fx.className = 'press-fx'; fx.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:${radius}`;
+  const px = x == null ? r.width / 2 : x - r.left, py = y == null ? r.height / 2 : y - r.top;
+  dot.style.cssText = `left:${px - d / 2}px;top:${py - d / 2}px;width:${d}px;height:${d}px`;
+  fx.append(dot); document.body.append(fx); el._fx = fx;
+}
+function pressOff(now) {
+  const el = pressed; if (!el) return; pressed = null;
+  const end = () => { el.classList.remove('is-pressed'); const fx = el._fx; el._fx = null; if (fx) { fx.classList.add('out'); setTimeout(() => fx.remove(), 380); } };
+  const wait = now ? 0 : Math.max(0, 130 - (performance.now() - el._at));
+  if (wait) setTimeout(end, wait); else end();
+}
+const pressTarget = t => { const el = t && t.closest ? t.closest(PRESSABLE) : null; return el && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && (rootEl.contains(el) || el.closest('.ask')) ? el : null; };
+document.addEventListener('pointerdown', e => { if (e.button > 0) return; const el = pressTarget(e.target); if (!el) return; pressOn(el, e.clientX, e.clientY); buzz(); }, true);
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => pressOff(), true));
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { const el = pressTarget(document.activeElement); if (el && el.tagName !== 'INPUT') pressOn(el); } }, true);
+document.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') pressOff(); }, true);
 
 // ---------------------------------------------------------------- links in the screens
 rootEl.addEventListener('click', e => {
@@ -413,7 +449,7 @@ const VM = window.VM = Object.assign({}, V, {
     const from = real && real.climax ? Math.max(0, real.climax - 4) : s.kind === 'synth' || s.kind === 'classical' ? 0 : Math.min(30, s.duration * 0.25);
     V.audio.preview({ buffer }, from, 20);
   },
-  share: res => (shareModule || (shareModule = import('./share.js?v=167ecfbbfc'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
+  share: res => (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
 });
 keysHint();
 

@@ -1,5 +1,5 @@
-// The Apple-style look, laid over the design's own: the system fonts (SF Pro on Apple devices), iOS dark
-// colours (black ground, grey text levels, one indigo tint), flat fills instead of purple-blue gradients,
+// The Apple-style look, laid over the design's own: the system fonts (SF Pro on Apple devices), iOS-style
+// colours on the design's deep purple ground (grey text levels, one indigo tint), flat fills instead of purple-blue gradients,
 // no coloured glows, quieter letter-spacing. scripts/import-design.mjs runs every screen through theme();
 // the game's own files (play.js, share.js, shell.js …) already carry the same colours.
 export const TINT = '#5e5ce6', TINT_TEXT = '#7d7aff';
@@ -11,9 +11,7 @@ export const FONT_DISPLAY = "-apple-system, BlinkMacSystemFont, 'SF Pro Display'
 export const HEX = {
   // text levels
   faf8ff: 'f5f5f7', f1edf9: 'f5f5f7', e8e2f5: 'e5e5ea', aaa0c1: 'a1a1a6', d0c8e2: 'c7c7cc', '8f86a8': '86868b',
-  // grounds and raised surfaces
-  '07040f': '000000', '0a0616': '000000', '0d0719': '000000', '0f0820': '000000', '100a21': '000000', '120a24': '000000', '150927': '000000', '1a0d33': '000000',
-  '140c28': '1c1c1e', '1c1234': '1c1c1e', '150c2a': '161618', '160d2c': '161618', '241743': '2c2c2e', '2a1a52': '3a3a3c', '16264f': '0f2a47',
+  // (the grounds and raised surfaces keep the design's deep purple: #120a24, #1c1234, #241743 …)
   // the one tint (was violet → blue)
   '8b46f0': '5e5ce6', '9c5af7': '5e5ce6', '3b6fe8': '5e5ce6', '447df4': '5e5ce6', '6e9cff': '5e5ce6',
   c898ff: '7d7aff', ac88ff: '7d7aff', a98bff: '7d7aff', b6a1ff: '7d7aff', b98bff: '7d7aff', e3c8ff: 'b4b3ff', f3e6ff: 'dcdcff', e58cff: 'bf5af2',
@@ -26,8 +24,7 @@ export const HEX = {
 };
 // rgb triples of rgba() colours → new triple (alpha kept)
 const RGB = {
-  '28,18,52': '28,28,30', '36,23,67': '44,44,46', '18,10,36': '22,22,24', '12,7,26': '0,0,0', '8,4,18': '0,0,0', '21,9,39': '0,0,0',
-  '14,8,29': '0,0,0', '16,10,33': '0,0,0', '22,38,79': '15,42,71', '250,248,255': '255,255,255', '170,160,193': '161,161,166',
+  '250,248,255': '255,255,255', '170,160,193': '161,161,166',
   '156,90,247': '94,92,230', '139,70,240': '94,92,230', '172,136,255': '125,122,255', '121,184,255': '64,156,255',
   '255,194,122': '255,159,10', '229,140,255': '191,90,242', '255,210,122': '255,179,64', '255,123,159': '255,55,95',
 };

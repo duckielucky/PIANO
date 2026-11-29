@@ -200,22 +200,22 @@ export function createGame(env) {
   function drawStatic(){
     var w = L.w, h = L.h, u = L.u, c = sx;
     sc.width = cv.width; sc.height = cv.height; c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#000000'); g.addColorStop(0.55, '#000000'); g.addColorStop(1, '#000000'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    var g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#150927'); g.addColorStop(0.55, '#120a24'); g.addColorStop(1, '#100a21'); c.fillStyle = g; c.fillRect(0, 0, w, h);
     c.strokeStyle = 'rgba(255,255,255,0.04)'; c.lineWidth = 1;
     [1, 0.75, 0.55, 0.38, 0.24, 0.12, 0.03].forEach(function(z){ var y = yAt(z); c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); });
     for (var j = -7; j <= 7; j++) { if (Math.abs(j) <= 2) continue; var xb = L.cx + j * L.nearW * 0.5, tt = (L.farY - L.vpY) / (h - L.vpY); c.beginPath(); c.moveTo(L.cx + (xb - L.cx) * tt, L.farY); c.lineTo(xb, h); c.stroke(); }
     var zb = -0.035, yb = yAt(zb);
-    var tg = c.createLinearGradient(0, L.farY, 0, yb); tg.addColorStop(0, 'rgba(28,28,30,0)'); tg.addColorStop(0.45, 'rgba(28,28,30,0.6)'); tg.addColorStop(1, 'rgba(44,44,46,0.96)'); c.fillStyle = tg;
+    var tg = c.createLinearGradient(0, L.farY, 0, yb); tg.addColorStop(0, 'rgba(28,18,52,0)'); tg.addColorStop(0.45, 'rgba(28,18,52,0.6)'); tg.addColorStop(1, 'rgba(36,23,67,0.96)'); c.fillStyle = tg;
     quad(c, laneX(1, 0), L.farY, laneX(1, 4), L.farY, laneX(zb, 4), yb, laneX(zb, 0), yb); c.fill();
     c.strokeStyle = 'rgba(255,255,255,0.09)'; c.lineWidth = 1;
     for (var k = 1; k < 4; k++) { c.beginPath(); c.moveTo(laneX(1, k), L.farY); c.lineTo(laneX(zb, k), yb); c.stroke(); }
     c.strokeStyle = 'rgba(125,122,255,0.45)'; c.lineWidth = 1.5;
     [0, 4].forEach(function(k2){ c.beginPath(); c.moveTo(laneX(1, k2), L.farY); c.lineTo(laneX(zb, k2), yb); c.stroke(); });
-    var fh = (L.lineY - L.farY) * 0.26, fg = c.createLinearGradient(0, L.farY, 0, L.farY + fh); fg.addColorStop(0, 'rgba(0,0,0,0.95)'); fg.addColorStop(1, 'rgba(0,0,0,0)');
+    var fh = (L.lineY - L.farY) * 0.26, fg = c.createLinearGradient(0, L.farY, 0, L.farY + fh); fg.addColorStop(0, 'rgba(21,9,39,0.95)'); fg.addColorStop(1, 'rgba(21,9,39,0)');
     c.save(); quad(c, laneX(1, 0), L.farY, laneX(1, 4), L.farY, laneX(zb, 4), yb, laneX(zb, 0), yb); c.clip(); c.fillStyle = fg; c.fillRect(L.cx - L.nearW, L.farY, L.nearW * 2, fh); c.restore();
     for (var p = 0; p < 4; p++) {
       var px = padX(p);
-      rr(c, px, L.padTop, L.padW, L.padH, 12 * u); c.fillStyle = 'rgba(28,28,30,0.92)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,0.11)'; c.lineWidth = 1; c.stroke();
+      rr(c, px, L.padTop, L.padW, L.padH, 12 * u); c.fillStyle = 'rgba(28,18,52,0.92)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,0.11)'; c.lineWidth = 1; c.stroke();
       if (!TOUCH) { c.fillStyle = '#86868b'; c.font = '700 ' + Math.round(15 * u) + 'px ' + F_MONO; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(keymap[p] || '', px + L.padW / 2, L.padTop + L.padH / 2); }
       else { c.globalAlpha = 0.5; c.fillStyle = '#86868b'; rr(c, px + L.padW / 2 - 12 * u, L.padTop + L.padH / 2 - 2 * u, 24 * u, 4 * u, 2 * u); c.fill(); c.globalAlpha = 1; }
     }
@@ -491,7 +491,7 @@ export function createGame(env) {
       var sc2 = age < 0.09 && !REDUCED ? 1.3 - 0.3 * (age / 0.09) : 1, al = age < 0.36 ? 1 : 1 - (age - 0.36) / 0.2, rise = age > 0.36 && !REDUCED ? (age - 0.36) / 0.2 * 10 * u : 0;
       var jx = L.cx - L.nearW / 2 + (jl + 0.5) * L.nearW / 4, jy = L.lineY - 40 * u - rise;
       c.save(); c.translate(jx, jy); c.scale(sc2, sc2); c.globalAlpha = al; c.textAlign = 'center';
-      c.font = '800 ' + Math.round(20 * u) + 'px ' + F_UI; c.fillStyle = '#000000'; c.fillText(pp.text, 0, 2 * u); c.fillStyle = pp.color; c.fillText(pp.text, 0, 0);
+      c.font = '800 ' + Math.round(20 * u) + 'px ' + F_UI; c.fillStyle = '#120a24'; c.fillText(pp.text, 0, 2 * u); c.fillStyle = pp.color; c.fillText(pp.text, 0, 0);
       if (pp.sub) { c.font = '700 ' + Math.round(11 * u) + 'px ' + F_UI; c.fillStyle = '#e5e5ea'; c.fillText(pp.sub, 0, 15 * u); }
       c.restore(); c.globalAlpha = 1;
     }
@@ -500,7 +500,7 @@ export function createGame(env) {
     if (t < 3 * beat && !ended) {
       var idx = t < 0 ? -1 : Math.floor(t / beat), label = idx < 0 ? '' : String(3 - idx), f2 = t < 0 ? 0 : (t % beat) / beat, sz = REDUCED ? 1 : 1 + 0.4 * Math.max(0, 1 - f2 / 0.25);
       var ccy = (L.farY + L.lineY) / 2 - 10 * u;
-      c.strokeStyle = 'rgba(125,122,255,0.55)'; c.lineWidth = 2 * u; c.fillStyle = 'rgba(22,22,24,0.55)'; c.beginPath(); c.arc(L.cx, ccy, 66 * u, 0, 6.2832); c.fill(); c.stroke();
+      c.strokeStyle = 'rgba(125,122,255,0.55)'; c.lineWidth = 2 * u; c.fillStyle = 'rgba(18,10,36,0.55)'; c.beginPath(); c.arc(L.cx, ccy, 66 * u, 0, 6.2832); c.fill(); c.stroke();
       c.strokeStyle = 'rgba(255,255,255,0.1)'; c.lineWidth = 1; c.beginPath(); c.arc(L.cx, ccy, 84 * u, 0, 6.2832); c.stroke();
       if (label) { c.save(); c.translate(L.cx, ccy); c.scale(sz, sz); txt(c, label, 0, 30 * u, '800 ' + Math.round(84 * u) + 'px ' + F_DISP, '#f5f5f7', 'center'); c.restore(); }
       else txt(c, T('准备'), L.cx, ccy + 8 * u, '800 ' + Math.round(22 * u) + 'px ' + F_UI, '#7d7aff', 'center');
