@@ -10,7 +10,7 @@ export function createGame(env) {
   var layer = null, box = null, cv = null, cx = null, sc = null, sx = null, L = null, dpr = 1, portraitMode = false;
   var actx = null, master = null, noiseBuf = null, useAudio = false, t0 = 0, outLat = 0, perfStart = 0, pausedAt = 0, pauseOffset = 0, soundOn = true;
   var cfg = null, D = null, notes = [], events = [], evIdx = 0, schedId = 0, raf = 0, beat = 0.5, songLen = 40, climaxT = 1e9, endT = 40;
-  var st = null, pb = 0, particles = [], rings = [], pops = [null, null, null, null], flash = [0, 0, 0, 0], pressed = [0, 0, 0, 0], holdBy = [null, null, null, null];
+  var st = null, pb = 0, particles = [], rings = [], beams = [], ghosts = [], padHit = [0, 0, 0, 0], lastSpark = 0, pops = [null, null, null, null], flash = [0, 0, 0, 0], pressed = [0, 0, 0, 0], holdBy = [null, null, null, null];
   var unit = 1, leadState = 0, lastFlip = 0;
   var cheer = null, climaxShown = false, paused = false, ended = false, nIdx = 0, drawStart = 0, overlay = null, ptrLane = {}, grace = 0, lastFrame = 0, comboBump = 0, failAt = 0, fadeAt = 0;
   var DIFF = {
@@ -324,7 +324,7 @@ export function createGame(env) {
     st.mstreak = 0; st.pstreak = j === 0 ? st.pstreak + 1 : 0;
     if (D.gain) { st.energy = Math.min(100, st.energy + D.gain); if (st.low && st.energy >= 50) { st.low = false; setCheer(T('完美逆袭！'), T('能量回到 50%'), '#409cff'); } }
     pops[n.lane] = { text: JT[j][0], sub: j > 0 ? (delta < 0 ? T('早了') : T('晚了')) : '', color: JT[j][1], at: performance.now() };
-    spawn(n.lane, j === 0); hitSound(j === 0);
+    spawn(n.lane, j); hitSound(j === 0);
     var c = st.combo, names = { 10: T('漂亮！'), 25: T('太棒了！'), 50: T('超厉害！'), 100: T('神了！'), 150: T('手感火热！') };
     if (names[c]) setCheer(names[c], c + T(' 连击'), c >= 100 ? '#ff9f0a' : '#7d7aff');
     else if (c >= 200 && c % 100 === 0) setCheer(T('势不可挡！'), c + T(' 连击'), '#ff9f0a');
@@ -349,11 +349,50 @@ export function createGame(env) {
     pops[h.lane] = { text: T('错过'), sub: T('松早了'), color: '#ff375f', at: performance.now() };
     loseEnergy();
   }
-  function spawn(l, perfect){
-    var x = L.cx - L.nearW / 2 + (l + 0.5) * L.nearW / 4, y = L.lineY, n = REDUCED ? 0 : perfect ? 12 : 6;
-    for (var i = 0; i < n; i++) { var ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.8, sp = (60 + Math.random() * 110) * L.u; particles.push({ x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: perfect ? 0.38 : 0.3, age: 0, r: (1 + Math.random() * 2) * L.u, c: perfect ? '#b4b3ff' : '#a8d1ff' }); }
-    rings.push({ x: x, y: y, age: 0, life: 0.28, c: perfect ? '#b4b3ff' : '#a8d1ff', w: L.nearW / 4 });
-    if (particles.length > 260) particles.splice(0, particles.length - 260);
+  // A hit: a column of light shoots up the lane (tallest for 完美), the line flashes where the note landed, the note
+  // bursts outward, the pad lights up and sparks fly. Colours follow the line: indigo, purple at 50 combo, gold at 100 / Fever.
+  function hitRgb(j){
+    var tn = now(), hot = st.combo >= 100 || (tn >= climaxT && tn < climaxEnd), warm = st.combo >= 50;
+    if (j === 0) return hot ? '255,200,110' : warm ? '214,150,255' : '180,179,255';
+    if (j === 1) return hot ? '255,214,150' : '120,190,255';
+    return '125,122,255';
+  }
+  function spawn(l, j){
+    var x = L.cx - L.nearW / 2 + (l + 0.5) * L.nearW / 4, y = L.lineY, rgb = hitRgb(j), perfect = j === 0;
+    beams.push({ lane: l, age: 0, life: perfect ? 0.42 : 0.32, rgb: rgb, s: [1, 0.72, 0.45][j], h: [0.62, 0.44, 0.28][j] });
+    ghosts.push({ lane: l, age: 0, life: 0.2, rgb: rgb });
+    padHit[l] = performance.now();
+    rings.push({ x: x, y: y, age: 0, life: 0.32, c: 'rgb(' + rgb + ')', w: L.nearW / 4, lw: 2.2 });
+    if (perfect) rings.push({ x: x, y: y, age: -0.07, life: 0.4, c: 'rgba(255,255,255,0.9)', w: L.nearW / 4 * 1.25, lw: 1.2 });
+    var n = REDUCED ? 0 : [18, 10, 5][j];
+    for (var i = 0; i < n; i++) { var ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.95, sp = (90 + Math.random() * 190) * L.u;
+      particles.push({ x: x + (Math.random() - 0.5) * L.nearW / 10, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: 0.3 + Math.random() * 0.25, age: 0, r: (1 + Math.random() * 1.6) * L.u, c: i % 3 === 0 ? '255,255,255' : rgb }); }
+    if (particles.length > 320) particles.splice(0, particles.length - 320);
+  }
+  // the column of light over lane l: strength a, up to depth zt, narrowing toward its middle by inset (0 … 0.5)
+  function drawBeam(c, l, rgb, a, zt, inset){
+    if (a <= 0.01) return;
+    var y0 = L.lineY, y1 = yAt(zt), x0 = laneX(0, l), x1 = laneX(0, l + 1), u0 = laneX(zt, l), u1 = laneX(zt, l + 1), i0 = (x1 - x0) * inset, i1 = (u1 - u0) * inset;
+    var g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, 'rgba(' + rgb + ',' + (0.75 * a) + ')'); g.addColorStop(0.4, 'rgba(' + rgb + ',' + (0.3 * a) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+    c.fillStyle = g; quad(c, u0 + i1, y1, u1 - i1, y1, x1 - i0, y0, x0 + i0, y0); c.fill();
+    // a bright core down the middle
+    var ci0 = (x1 - x0) * 0.36, ci1 = (u1 - u0) * 0.36, ym = yAt(zt * 0.6), cg = c.createLinearGradient(0, y0, 0, ym);
+    cg.addColorStop(0, 'rgba(255,255,255,' + (0.7 * a) + ')'); cg.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = cg; quad(c, laneX(zt * 0.6, l) + (laneX(zt * 0.6, l + 1) - laneX(zt * 0.6, l)) * 0.36, ym, laneX(zt * 0.6, l + 1) - (laneX(zt * 0.6, l + 1) - laneX(zt * 0.6, l)) * 0.36, ym, x1 - ci0, y0, x0 + ci0, y0); c.fill();
+  }
+  function drawHitFx(c, t){
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (var l = 0; l < 4; l++) if (holdBy[l]) drawBeam(c, l, '180,179,255', 0.32 + 0.1 * Math.sin(t * 24), 0.4, 0.12);
+    for (var b = 0; b < beams.length; b++) { var bm = beams[b], k = bm.age / bm.life, e = 1 - k;
+      drawBeam(c, bm.lane, bm.rgb, e * e * bm.s, bm.h * (REDUCED ? 1 : 0.7 + 0.3 * Math.min(1, k * 5)), 0.04 + 0.3 * k); }
+    // the flash on the line, and the note bursting outward where it landed
+    for (var g = 0; g < ghosts.length; g++) { var gh = ghosts[g], kk = gh.age / gh.life, ee = 1 - kk, lw = L.nearW / 4, gx = laneX(0, gh.lane) + lw / 2;
+      c.save(); c.translate(gx, L.lineY); c.scale(1, 0.32); var fl = c.createRadialGradient(0, 0, 0, 0, 0, lw * 0.95); fl.addColorStop(0, 'rgba(255,255,255,' + (0.85 * ee) + ')'); fl.addColorStop(0.35, 'rgba(' + gh.rgb + ',' + (0.55 * ee) + ')'); fl.addColorStop(1, 'rgba(' + gh.rgb + ',0)');
+      c.fillStyle = fl; c.beginPath(); c.arc(0, 0, lw * 0.95, 0, 6.2832); c.fill(); c.restore();
+      var gw = lw * 0.84 * (1 + 0.35 * kk), gh2 = Math.max(3, L.nearW * 0.03) * (1 + 2.2 * kk);
+      c.globalAlpha = ee * ee; c.fillStyle = 'rgb(' + gh.rgb + ')'; rr(c, gx - gw / 2, L.lineY - gh2 / 2, gw, gh2, gh2 / 2); c.fill(); c.globalAlpha = 1;
+      c.strokeStyle = 'rgba(255,255,255,' + (0.8 * ee) + ')'; c.lineWidth = 1.5 * L.u; c.beginPath(); c.moveTo(gx - lw * (0.5 + 0.4 * kk), L.lineY); c.lineTo(gx + lw * (0.5 + 0.4 * kk), L.lineY); c.stroke(); }
+    c.restore();
   }
   function chaseLead(){ return st.score - cfg.target.score * (st.judged / Math.max(1, notes.length)); }
   function fmtN(n){ return String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -399,8 +438,10 @@ export function createGame(env) {
     for (var f = 0; f < 4; f++) if (flash[f] > 0) flash[f] = Math.max(0, flash[f] - 0.016 / 0.18);
   }
   function stepFx(dt){
-    for (var i = particles.length - 1; i >= 0; i--) { var p = particles[i]; p.age += dt; if (p.age > p.life) { particles.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * L.u * dt; }
+    for (var i = particles.length - 1; i >= 0; i--) { var p = particles[i]; p.age += dt; if (p.age > p.life) { particles.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 420 * L.u * dt; p.vx *= 0.985; }
     for (var j = rings.length - 1; j >= 0; j--) { rings[j].age += dt; if (rings[j].age > rings[j].life) rings.splice(j, 1); }
+    for (var b = beams.length - 1; b >= 0; b--) { beams[b].age += dt; if (beams[b].age > beams[b].life) beams.splice(b, 1); }
+    for (var g = ghosts.length - 1; g >= 0; g--) { ghosts[g].age += dt; if (ghosts[g].age > ghosts[g].life) ghosts.splice(g, 1); }
   }
   function txt(c, s, x, y, font, color, align, alpha){ c.font = font; c.fillStyle = color; c.textAlign = align || 'left'; if (alpha != null) c.globalAlpha = alpha; c.fillText(s, x, y); c.globalAlpha = 1; }
   function laneGlow(c, l, rgb, a){
@@ -451,6 +492,7 @@ export function createGame(env) {
           if ((nn.end - t) / A <= 1) { c.fillStyle = '#7d7aff'; c.globalAlpha = nn.broken ? 0.4 : 1; rr(c, lT + wT * 0.12, yT - 2.5 * sT * u, wT * 0.76, 5 * sT * u, 2); c.fill(); c.globalAlpha = 1; }
         }
         if (!nn.judged && zz > -0.1) drawNoteRect(c, zz, nn.lane, '#7d7aff');
+        if (nn.holding && !REDUCED && performance.now() - lastSpark > 45) { lastSpark = performance.now(); var sx0 = laneX(0, nn.lane) + L.nearW / 8, sa = -Math.PI / 2 + (Math.random() - 0.5) * 0.9, sv = (70 + Math.random() * 90) * L.u; particles.push({ x: sx0 + (Math.random() - 0.5) * L.nearW / 12, y: L.lineY, vx: Math.cos(sa) * sv, vy: Math.sin(sa) * sv, life: 0.28, age: 0, r: (0.8 + Math.random()) * L.u, c: '200,190,255' }); }
         if (nn.holding) { var hx = L.cx - L.nearW / 2 + (nn.lane + 0.5) * L.nearW / 4; c.save(); c.translate(hx, L.lineY); c.scale(1, 0.25); c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 30); c.fillStyle = '#7d7aff'; c.beginPath(); c.arc(0, 0, L.nearW * 0.1, 0, 6.2832); c.fill(); c.restore(); c.globalAlpha = 1; }
         continue;
       }
@@ -462,6 +504,7 @@ export function createGame(env) {
       }
       drawNoteRect(c, zz, nn.lane, '#409cff');
     }
+    drawHitFx(c, t);
     // judgment line
     var ph = t > 0 ? (t % beat) / beat : 0, pulse = REDUCED ? 0.3 : Math.pow(1 - ph, 3);
     c.save(); c.translate(L.cx, L.lineY); c.scale(1, 0.085); var hg = c.createRadialGradient(0, 0, 0, 0, 0, L.nearW * 0.6); hg.addColorStop(0, lineC); hg.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = 0.18 + 0.16 * pulse; c.fillStyle = hg; c.beginPath(); c.arc(0, 0, L.nearW * 0.6, 0, 6.2832); c.fill(); c.restore();
@@ -471,8 +514,10 @@ export function createGame(env) {
     c.fillStyle = lineC; [-1, 1].forEach(function(sg){ var dx = L.cx + sg * L.nearW / 2, dd = 6 * u; c.beginPath(); c.moveTo(dx, L.lineY - dd); c.lineTo(dx + dd, L.lineY); c.lineTo(dx, L.lineY + dd); c.lineTo(dx - dd, L.lineY); c.closePath(); c.fill(); });
     // pads
     for (var p = 0; p < 4; p++) {
-      if (!pressed[p] && !holdBy[p] && !approach[p]) continue;
+      var hitAge = (performance.now() - padHit[p]) / 1000, lit = hitAge < 0.24 ? 1 - hitAge / 0.24 : 0;
+      if (!pressed[p] && !holdBy[p] && !approach[p] && !lit) continue;
       var px = padX(p); rr(c, px, L.padTop, L.padW, L.padH, 12 * u);
+      if (lit) { var pg = c.createLinearGradient(0, L.padTop, 0, L.padTop + L.padH); pg.addColorStop(0, 'rgba(255,255,255,' + (0.32 * lit) + ')'); pg.addColorStop(1, 'rgba(125,122,255,' + (0.16 * lit) + ')'); c.fillStyle = pg; c.fill(); rr(c, px, L.padTop, L.padW, L.padH, 12 * u); }
       if (holdBy[p]) { c.fillStyle = 'rgba(125,122,255,0.3)'; c.fill(); c.strokeStyle = '#7d7aff'; c.lineWidth = 1.5; c.stroke(); }
       else if (pressed[p]) { c.fillStyle = 'rgba(255,255,255,0.13)'; c.fill(); c.strokeStyle = '#b4b3ff'; c.lineWidth = 1.5; c.stroke(); }
       else { c.strokeStyle = 'rgba(64,156,255,0.55)'; c.lineWidth = 1.2; c.stroke(); }
@@ -482,16 +527,18 @@ export function createGame(env) {
       }
     }
     // fx
-    for (var r = 0; r < rings.length; r++) { var rg = rings[r], k = rg.age / rg.life; c.strokeStyle = rg.c; c.globalAlpha = (1 - k) * 0.8; c.lineWidth = 1.5; c.save(); c.translate(rg.x, rg.y); c.scale(1, 0.24); c.beginPath(); c.arc(0, 0, rg.w * (0.35 + 0.35 * k), 0, 6.2832); c.restore(); c.stroke(); }
-    for (var q = 0; q < particles.length; q++) { var pt = particles[q]; c.globalAlpha = 1 - pt.age / pt.life; c.fillStyle = pt.c; c.fillRect(pt.x - pt.r, pt.y - pt.r, pt.r * 2, pt.r * 2); }
-    c.globalAlpha = 1;
+    for (var r = 0; r < rings.length; r++) { var rg = rings[r]; if (rg.age < 0) continue; var k = rg.age / rg.life; c.strokeStyle = rg.c; c.globalAlpha = (1 - k) * 0.85; c.lineWidth = (rg.lw || 1.5) * u; c.save(); c.translate(rg.x, rg.y); c.scale(1, 0.24); c.beginPath(); c.arc(0, 0, rg.w * (0.35 + 0.35 * k), 0, 6.2832); c.restore(); c.stroke(); }
+    c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    for (var q = 0; q < particles.length; q++) { var pt = particles[q], pa = 1 - pt.age / pt.life; c.strokeStyle = 'rgba(' + pt.c + ',' + pa + ')'; c.lineWidth = pt.r * 1.6; c.beginPath(); c.moveTo(pt.x, pt.y); c.lineTo(pt.x - pt.vx * 0.035, pt.y - pt.vy * 0.035); c.stroke(); }
+    c.restore(); c.globalAlpha = 1;
     var nowMs = performance.now();
     for (var jl = 0; jl < 4; jl++) {
       var pp = pops[jl]; if (!pp) continue; var age = (nowMs - pp.at) / 1000; if (age > 0.56) { pops[jl] = null; continue; }
-      var sc2 = age < 0.09 && !REDUCED ? 1.3 - 0.3 * (age / 0.09) : 1, al = age < 0.36 ? 1 : 1 - (age - 0.36) / 0.2, rise = age > 0.36 && !REDUCED ? (age - 0.36) / 0.2 * 10 * u : 0;
+      var sc2 = REDUCED ? 1 : age < 0.07 ? 0.7 + 0.75 * (age / 0.07) : age < 0.16 ? 1.45 - 0.45 * ((age - 0.07) / 0.09) : 1, al = age < 0.36 ? 1 : 1 - (age - 0.36) / 0.2, rise = age > 0.36 && !REDUCED ? (age - 0.36) / 0.2 * 10 * u : 0;
       var jx = L.cx - L.nearW / 2 + (jl + 0.5) * L.nearW / 4, jy = L.lineY - 40 * u - rise;
       c.save(); c.translate(jx, jy); c.scale(sc2, sc2); c.globalAlpha = al; c.textAlign = 'center';
-      c.font = '800 ' + Math.round(20 * u) + 'px ' + F_UI; c.fillStyle = '#120a24'; c.fillText(pp.text, 0, 2 * u); c.fillStyle = pp.color; c.fillText(pp.text, 0, 0);
+      var big = pp.text === JT[0][0], fs = Math.round((big ? 23 : 19) * u); c.font = '800 ' + fs + 'px ' + F_UI; c.fillStyle = '#120a24'; c.fillText(pp.text, 0, 2 * u);
+      if (big) { var tg2 = c.createLinearGradient(0, -fs, 0, 0); tg2.addColorStop(0, '#ffffff'); tg2.addColorStop(1, pp.color); c.fillStyle = tg2; } else c.fillStyle = pp.color; c.fillText(pp.text, 0, 0);
       if (pp.sub) { c.font = '700 ' + Math.round(11 * u) + 'px ' + F_UI; c.fillStyle = '#e5e5ea'; c.fillText(pp.sub, 0, 15 * u); }
       c.restore(); c.globalAlpha = 1;
     }
@@ -651,7 +698,7 @@ export function createGame(env) {
     var dn = env.maxScore(c.bpm, c.diff) / 1000;
     unit = notes.length ? dn / notes.length : 1; leadState = 0; lastFlip = 0;
     st = { score: 0, combo: 0, maxCombo: 0, p: 0, g: 0, gd: 0, m: 0, energy: 100, pstreak: 0, mstreak: 0, low: false, judged: 0 };
-    particles = []; rings = []; pops = [null, null, null, null]; flash = [0, 0, 0, 0]; pressed = [0, 0, 0, 0]; holdBy = [null, null, null, null];
+    particles = []; rings = []; beams = []; ghosts = []; padHit = [0, 0, 0, 0]; pops = [null, null, null, null]; flash = [0, 0, 0, 0]; pressed = [0, 0, 0, 0]; holdBy = [null, null, null, null];
     document.body.classList.remove('paused'); cheer = null; climaxShown = false; paused = false; ended = false; nIdx = 0; drawStart = 0; ptrLane = {}; grace = 0; lastFrame = 0; failAt = 0; fadeAt = 0;
     pb = env.best(c) || 0; tapShift = env.tapShift(); tapSamples = [];
     useAudio = initAudio();
