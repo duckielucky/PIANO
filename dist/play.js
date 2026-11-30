@@ -358,6 +358,7 @@ export function createGame(env) {
     return '125,122,255';
   }
   function spawn(l, j){
+    j = j === 1 || j === 2 ? j : 0;
     var x = L.cx - L.nearW / 2 + (l + 0.5) * L.nearW / 4, y = L.lineY, rgb = hitRgb(j), perfect = j === 0;
     beams.push({ lane: l, age: 0, life: perfect ? 0.42 : 0.32, rgb: rgb, s: [1, 0.72, 0.45][j], h: [0.62, 0.44, 0.28][j] });
     ghosts.push({ lane: l, age: 0, life: 0.2, rgb: rgb });
@@ -370,19 +371,22 @@ export function createGame(env) {
     if (particles.length > 320) particles.splice(0, particles.length - 320);
   }
   // the column of light over lane l: strength a, up to depth zt, narrowing toward its middle by inset (0 … 0.5)
-  function drawBeam(c, l, rgb, a, zt, inset){
-    if (a <= 0.01) return;
+  function drawBeam(c, l, rgb, a, zt, inset, core){
+    if (!(a > 0.01) || !(zt > 0)) return;
     var y0 = L.lineY, y1 = yAt(zt), x0 = laneX(0, l), x1 = laneX(0, l + 1), u0 = laneX(zt, l), u1 = laneX(zt, l + 1), i0 = (x1 - x0) * inset, i1 = (u1 - u0) * inset;
     var g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, 'rgba(' + rgb + ',' + (0.75 * a) + ')'); g.addColorStop(0.4, 'rgba(' + rgb + ',' + (0.3 * a) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
     c.fillStyle = g; quad(c, u0 + i1, y1, u1 - i1, y1, x1 - i0, y0, x0 + i0, y0); c.fill();
     // a bright core down the middle
     var ci0 = (x1 - x0) * 0.36, ci1 = (u1 - u0) * 0.36, ym = yAt(zt * 0.6), cg = c.createLinearGradient(0, y0, 0, ym);
-    cg.addColorStop(0, 'rgba(255,255,255,' + (0.7 * a) + ')'); cg.addColorStop(1, 'rgba(255,255,255,0)');
+    cg.addColorStop(0, 'rgba(255,255,255,' + ((core == null ? 0.7 : core) * a) + ')'); cg.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = cg; quad(c, laneX(zt * 0.6, l) + (laneX(zt * 0.6, l + 1) - laneX(zt * 0.6, l)) * 0.36, ym, laneX(zt * 0.6, l + 1) - (laneX(zt * 0.6, l + 1) - laneX(zt * 0.6, l)) * 0.36, ym, x1 - ci0, y0, x0 + ci0, y0); c.fill();
   }
   function drawHitFx(c, t){
     c.save(); c.globalCompositeOperation = 'lighter';
-    for (var l = 0; l < 4; l++) if (holdBy[l]) drawBeam(c, l, '180,179,255', 0.32 + 0.1 * Math.sin(t * 24), 0.4, 0.12);
+    try { hitFx(c, t); } finally { c.restore(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
+  }
+  function hitFx(c, t){
+    for (var l = 0; l < 4; l++) if (holdBy[l]) drawBeam(c, l, '160,158,255', 0.16 + 0.05 * Math.sin(t * 12), 0.32, 0.16, 0.35);
     for (var b = 0; b < beams.length; b++) { var bm = beams[b], k = bm.age / bm.life, e = 1 - k;
       drawBeam(c, bm.lane, bm.rgb, e * e * bm.s, bm.h * (REDUCED ? 1 : 0.7 + 0.3 * Math.min(1, k * 5)), 0.04 + 0.3 * k); }
     // the flash on the line, and the note bursting outward where it landed
@@ -392,7 +396,6 @@ export function createGame(env) {
       var gw = lw * 0.84 * (1 + 0.35 * kk), gh2 = Math.max(3, L.nearW * 0.03) * (1 + 2.2 * kk);
       c.globalAlpha = ee * ee; c.fillStyle = 'rgb(' + gh.rgb + ')'; rr(c, gx - gw / 2, L.lineY - gh2 / 2, gw, gh2, gh2 / 2); c.fill(); c.globalAlpha = 1;
       c.strokeStyle = 'rgba(255,255,255,' + (0.8 * ee) + ')'; c.lineWidth = 1.5 * L.u; c.beginPath(); c.moveTo(gx - lw * (0.5 + 0.4 * kk), L.lineY); c.lineTo(gx + lw * (0.5 + 0.4 * kk), L.lineY); c.stroke(); }
-    c.restore();
   }
   function chaseLead(){ return st.score - cfg.target.score * (st.judged / Math.max(1, notes.length)); }
   function fmtN(n){ return String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -426,7 +429,7 @@ export function createGame(env) {
   function update(t){
     for (var i = nIdx; i < notes.length; i++) { var n = notes[i]; if (n.t > t) break; if (!n.judged && t > n.t + D.win[2]) miss(n); }
     while (nIdx < notes.length && notes[nIdx].judged) nIdx++;
-    for (var l = 0; l < 4; l++) { var h = holdBy[l]; if (h && !h.done && t >= h.end) { h.done = true; spawn(l, true); } }
+    for (var l = 0; l < 4; l++) { var h = holdBy[l]; if (h && !h.done && t >= h.end) { h.done = true; spawn(l, 0); } }
     if (t > grace) for (var k = Math.max(0, nIdx - 40); k < notes.length && notes[k].t < t + 1; k++) { var w = notes[k]; if (w.waitRepress && !w.done) { w.waitRepress = false; if (t < w.end - 0.15) breakHold(w); else w.done = true; } }
     if (!climaxShown && t >= climaxT) { climaxShown = true; setCheer(T('高潮来了！'), T('音符更密 · 双押变多'), '#ff9f0a'); }
     if (cfg.target && st.judged > notes.length * 0.12) {
@@ -467,7 +470,7 @@ export function createGame(env) {
     var approach = [0, 0, 0, 0];
     for (var a = nIdx; a < notes.length; a++) { var an = notes[a]; if (an.t - t > beat) break; if (!an.judged && an.t >= t - 0.05) approach[an.lane] = 1; }
     for (var l = 0; l < 4; l++) {
-      if (holdBy[l]) laneGlow(c, l, '172,136,255', 0.3);
+      if (holdBy[l]) laneGlow(c, l, '172,136,255', 0.2);
       else if (pressed[l]) laneGlow(c, l, '200,152,255', 0.16);
       else if (approach[l]) laneGlow(c, l, '121,184,255', 0.12);
       if (flash[l] > 0) laneGlow(c, l, '255,123,159', 0.38 * flash[l]);
