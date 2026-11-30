@@ -17,6 +17,8 @@ const CONTINUE = [
   [`<span style="flex: none; font-family: 'Unbounded', sans-serif; font-size: 11px; font-weight: 800; color: #ffc27a">S</span>`, `<span style="flex: none; font-family: 'Unbounded', sans-serif; font-size: 11px; font-weight: 800; color: {{ last.rankColor }}">{{ last.rank }}</span>`],
 ];
 const SONG_TITLE = ['>我的歌 · 夜航 Night Drive<', '>我的歌 · {{ title }}<'];
+// The rings and glow around the grade take the grade's colour (they were always gold).
+const RING = [['stroke="#ffc27a"', 'stroke="{{ rankColor }}"', 3], ['stop-color="#ffc27a"', 'stop-color="{{ rankColor }}"', 2]];
 export default {
   // "完成" goes back to where you came from (Settings, or the pause menu in a game).
   SyncTest: [['href="Pause.dc.html"', 'href="Pause.dc.html" data-back="1"']],
@@ -34,5 +36,9 @@ export default {
   PrepareFailed: [SONG_TITLE, ['>暂时生成不了这首歌的音符，先玩别的歌，过一会儿再试。<', '>{{ reason }}<']],
   PortraitPrepareFailed: [SONG_TITLE, ['>暂时生成不了这首歌的音符，先玩别的歌，过一会儿再试。<', '>{{ reason }}<']],
   // The sideways results get the share button the upright ones have.
-  Results: [['>更换歌曲</a>\n    </div>', `>更换歌曲</a>\n      <a href="ShareCard.dc.html" aria-label="分享成绩图" style="flex: none; display: flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 25px; border: 1px solid rgba(200,152,255,0.28); background: rgba(28,18,52,0.7); color: #faf8ff; text-decoration: none; box-sizing: border-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path></svg></a>\n    </div>`]],
+  // "第 3" / "这首歌你第 3 名" come whole from the results logic, so an own (unranked) song reads properly.
+  PortraitResults: [...RING, ['>这首歌你第 <b style="font-family: \'JetBrains Mono\', ui-monospace, monospace; color: #ffc27a">{{ songRank }}</b> 名 · 看看谁比你高</span>', '>{{ rankLead }}<b style="font-family: \'JetBrains Mono\', ui-monospace, monospace; color: #ffc27a">{{ songRank }}</b>{{ rankTail }}</span>']],
+  // the help: a little room between "电脑：" and the keys (English "Computer:" has no space of its own)
+  PortraitHelp: [['>电脑：<b style="', '>电脑：<b style="margin-left: 0.25em; ']],
+  Results: [...RING, ['>第 {{ songRank }}</span>', '>{{ rankNo }}</span>'], ['>更换歌曲</a>\n    </div>', `>更换歌曲</a>\n      <a href="ShareCard.dc.html" aria-label="分享成绩图" style="flex: none; display: flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 25px; border: 1px solid rgba(200,152,255,0.28); background: rgba(28,18,52,0.7); color: #faf8ff; text-decoration: none; box-sizing: border-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path></svg></a>\n    </div>`]],
 };

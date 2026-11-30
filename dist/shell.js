@@ -1,10 +1,10 @@
 // VIPERMIX: the design prototype's screens (screens.js) as the game's pages. This file mounts a screen,
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
-import SCREENS from './screens.js?v=0a5c7930e2';
+import SCREENS from './screens.js?v=f8e7e8893f';
 import * as V from './vm.js?v=8ffb0cfa88';
-import { createGame } from './play.js?v=4a0051b8d3';
-import * as SCREEN_LOGIC from './screens-logic.js?v=1907c8741c';
+import { createGame } from './play.js?v=911eb0ff54';
+import * as SCREEN_LOGIC from './screens-logic.js?v=a609263d43';
 
 const T = V.T;
 const SVGNS = 'http://www.w3.org/2000/svg';

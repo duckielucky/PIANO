@@ -225,9 +225,13 @@ export function results(c) {
   const V = VM(), r = Object.assign({ song: '', diff: 'normal', rank: 'D', score: 0, pb: 0, accuracy: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0 }, c.props.result || {});
   V.lastResult = r;
   const g = GRADS[r.rank] || GRADS.S, info = r.rankInfo || {};
-  const songRank = !r.ranked ? t('不上榜') : info.rank ? String(info.rank) + (info.players ? ' / ' + info.players : '') : info.pending || !r.rankInfo ? '…' : '—';
+  const songRank = !r.ranked ? t('自己的歌不上榜') : info.rank ? String(info.rank) + (info.players ? ' / ' + info.players : '') : info.pending || !r.rankInfo ? '…' : '—';
+  // ranked: "这首歌你第 3 名 · 看看谁比你高"; your own song: just "自己的歌不上榜"
+  const rankLead = r.ranked ? t('这首歌你第') + ' ' : '', rankTail = r.ranked ? ' ' + t('名 · 看看谁比你高') : '';
+  const rankNo = r.ranked ? t('第 {{ songRank }}').replace('{{ songRank }}', songRank) : t('不上榜');
+  const rankColor = { S: '#ff9f0a', A: '#7d7aff', B: '#409cff', C: '#a1a1a6', D: '#ff375f' }[r.rank] || '#ff9f0a';
   return {
-    song: r.song, bpm: r.bpm, diff: r.diff, score: r.score, songRank, diffLabel: t(V.LABEL[r.diff] || r.diff),
+    song: r.song, bpm: r.bpm, diff: r.diff, score: r.score, songRank, rankLead, rankTail, rankNo, rankColor, diffLabel: t(V.LABEL[r.diff] || r.diff),
     headline: t({ S: '节奏超棒！', A: '节奏超棒！', B: '打得不错！', C: '差一点点！', D: '多练几次就好！' }[r.rank] || '节奏超棒！'),
     rank: r.rank, rankGrad: g[0], rankGlow: g[1], ...scoreParts(r.score),
     newBest: !!r.newBest && !r.target, notBest: !r.newBest && !r.target,

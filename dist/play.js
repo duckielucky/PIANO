@@ -235,9 +235,11 @@ export function createGame(env) {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.width = w + 'px'; cv.style.height = h + 'px';
     L = layout(w, h); drawStatic();
-    var u = L.u, top = Math.max(10, 12 * u);
-    pauseBtn.style.top = top + 'px'; pauseBtn.style.right = Math.max(10, L.m) + 'px';
-    soundBtn.style.top = top + 'px'; soundBtn.style.right = (Math.max(10, L.m) + 52) + 'px';
+    // the two buttons shrink with a small game frame (an upright game in a short window), so they never cover the combo
+    var u = L.u, top = Math.max(10, 12 * u), bs = Math.round(Math.max(30, Math.min(44, 44 * u / 0.85)));
+    [pauseBtn, soundBtn].forEach(function(b){ b.style.top = top + 'px'; b.style.width = b.style.height = bs + 'px'; b.style.borderRadius = bs / 2 + 'px'; });
+    pauseBtn.style.right = Math.max(10, L.m) + 'px'; soundBtn.style.right = (Math.max(10, L.m) + bs + 8) + 'px';
+    L.btnBottom = top + bs;
     if (overlay && overlay._frame) fitFrame(overlay._frame, DEFS[overlay._name]);
     if (paused || ended) render(now());
   }
@@ -429,7 +431,7 @@ export function createGame(env) {
   function update(t){
     for (var i = nIdx; i < notes.length; i++) { var n = notes[i]; if (n.t > t) break; if (!n.judged && t > n.t + D.win[2]) miss(n); }
     while (nIdx < notes.length && notes[nIdx].judged) nIdx++;
-    for (var l = 0; l < 4; l++) { var h = holdBy[l]; if (h && !h.done && t >= h.end) { h.done = true; spawn(l, 0); } }
+    for (var l = 0; l < 4; l++) { var h = holdBy[l]; if (h && !h.done && t >= h.end) { h.done = true; h.holding = false; holdBy[l] = null; spawn(l, 0); } }
     if (t > grace) for (var k = Math.max(0, nIdx - 40); k < notes.length && notes[k].t < t + 1; k++) { var w = notes[k]; if (w.waitRepress && !w.done) { w.waitRepress = false; if (t < w.end - 0.15) breakHold(w); else w.done = true; } }
     if (!climaxShown && t >= climaxT) { climaxShown = true; setCheer(T('高潮来了！'), T('音符更密 · 双押变多'), '#ff9f0a'); }
     if (cfg.target && st.judged > notes.length * 0.12) {
@@ -631,14 +633,16 @@ export function createGame(env) {
       drawScore(c, m, ty + 26 * u, 24 * u);
       if (cfg.target) { var ld2 = chaseLead(), ah2 = ld2 >= 0; txt(c, T('超越 ') + cfg.target.name, m, ty + 44 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, '#ff9f0a'); c.font = '700 ' + Math.round(11 * u) + 'px ' + F_UI; var tw = c.measureText(T('超越 ') + cfg.target.name + '  ').width; txt(c, (ah2 ? T('领先 +') : T('落后 −')) + fmtN(ld2), m + tw, ty + 44 * u, c.font, ah2 ? '#409cff' : '#ff8aa0'); }
       else txt(c, T('最佳 ') + pad7(pb), m, ty + 44 * u, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#a1a1a6');
+      var cy = Math.max(ty + 30 * u, (L.btnBottom || 0) + 4 + 28 * u);
       if (combo >= 2) {
-        c.save(); c.translate(w - m, ty + 30 * u); c.scale(bump, bump);
+        c.save(); c.translate(w - m, cy); c.scale(bump, bump);
         txt(c, String(combo), 0, 0, '800 ' + Math.round(36 * u) + 'px ' + F_DISP, '#f5f5f7', 'right'); c.restore();
-        txt(c, T('连 击'), w - m, ty + 46 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, lineC, 'right');
+        txt(c, T('连 击'), w - m, cy + 16 * u, '700 ' + Math.round(11 * u) + 'px ' + F_UI, lineC, 'right');
       }
-      // Upright, the cheer sits at the top of the track, clear of the score and combo (longer in English).
-      drawCheer(c, L.cx, L.farY + 36 * u, 22 * u, 'center');
       var ey = L.farY - 26 * u;
+      // Upright, the cheer sits in the gap between the score / combo and the energy bar, so it never hides a note.
+      var gapTop = Math.max(ty + 44 * u, cy + 18 * u), gapBot = ey - 12 * u, csz = Math.max(12 * u, Math.min(22 * u, (gapBot - gapTop - 4 * u) / 1.3));
+      drawCheer(c, L.cx, gapTop + csz * 0.95 + 2 * u, csz, 'center');
       txt(c, D.label, m, ey + 4 * u, '600 ' + Math.round(11 * u) + 'px ' + F_UI, '#f5f5f7');
       c.font = '600 ' + Math.round(11 * u) + 'px ' + F_UI; var dlw = c.measureText(D.label).width + 10 * u;
       var etxt = D.lose ? T('能量 ') + Math.round(st.energy) + '%' : T('无失败');
