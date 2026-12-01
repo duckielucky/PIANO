@@ -3,7 +3,7 @@
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
 import SCREENS from './screens.js?v=f8e7e8893f';
 import * as V from './vm.js?v=8ffb0cfa88';
-import { createGame } from './play.js?v=911eb0ff54';
+import { createGame } from './play.js?v=2d819ba0dd';
 import * as SCREEN_LOGIC from './screens-logic.js?v=a609263d43';
 
 const T = V.T;

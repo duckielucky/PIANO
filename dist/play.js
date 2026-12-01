@@ -181,8 +181,8 @@ export function createGame(env) {
       o.nearW = Math.min(w * 0.47, h * 1.05); if (!TOUCH) o.nearW = Math.min(o.nearW, 600); o.padTop = o.lineY + 14 * u;
     } else {
       u = Math.max(0.4, Math.min(w / 393, h / 852)); if (!TOUCH) u = Math.min(u, 1.15); o.u = u;
-      o.m = 20 * u; o.farY = h * 0.223; o.padH = Math.min(80 * u, h * 0.1);
-      o.lineY = Math.min(h * 0.786, h - o.padH - 84 * u); o.nearW = w * 0.88; o.padTop = o.lineY + 18 * u;
+      o.m = 20 * u; o.farY = h * 0.223; o.padH = Math.min(54 * u, h * 0.068);
+      o.lineY = Math.min(h * 0.786, h - o.padH - 84 * u); o.nearW = w * 0.88; o.padTop = o.lineY + 14 * u;
     }
     o.cx = w / 2; o.r = 0.375; o.k = 1 / o.r - 1; o.vpY = o.lineY - (o.lineY - o.farY) / (1 - o.r);
     o.padGap = 8 * u; o.padW = (o.nearW - 3 * o.padGap) / 4;
@@ -197,10 +197,53 @@ export function createGame(env) {
   function quad(c, a, b, d, e, f, g, h, i){ c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.lineTo(f, g); c.lineTo(h, i); c.closePath(); }
   function padX(i){ return L.cx - L.nearW / 2 + i * (L.padW + L.padGap); }
 
+  // A dreamy sky behind the road: soft clouds of colour, a glow where the road begins, mist low down and faint stars.
+  // The stars are seeded, so they stay in place when the window changes size. Bigger ones twinkle (see twinkle()).
+  var twinkles = [];
+  function dream(c, w, h, u){
+    var seed = 20261201;
+    function rnd(){ seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+    function glow(x, y, r, rgb, a, sy){ c.save(); c.translate(x, y); c.scale(1, sy); var g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); g.addColorStop(0.45, 'rgba(' + rgb + ',' + (a * 0.4) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)'); c.fillStyle = g; c.fillRect(-r, -r, 2 * r, 2 * r); c.restore(); }
+    var big = Math.max(w, h);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    glow(w * 0.14, h * 0.16, big * 0.42, '125,122,255', 0.17, 0.72);
+    glow(w * 0.88, h * 0.1, big * 0.38, '255,112,196', 0.11, 0.7);
+    glow(w * 0.06, h * 0.9, big * 0.34, '100,210,255', 0.075, 0.6);
+    glow(w * 0.95, h * 0.78, big * 0.32, '191,90,242', 0.1, 0.6);
+    glow(L.cx, L.farY, L.nearW * 0.95, '214,176,255', 0.26, 0.32);
+    glow(L.cx, L.farY - 4 * u, L.nearW * 0.35, '255,214,240', 0.16, 0.3);
+    glow(w * 0.22, L.lineY + 10 * u, w * 0.42, '172,136,255', 0.06, 0.2);
+    glow(w * 0.78, L.lineY - 6 * u, w * 0.42, '255,140,200', 0.045, 0.2);
+    c.restore();
+    var n = Math.round(w * h / 4200), s = Math.max(0.8, u);
+    twinkles = [];
+    for (var i = 0; i < n; i++) {
+      var x = rnd() * w, y = rnd() * h, r = (0.35 + rnd() * rnd() * 1.25) * s, a = (0.1 + rnd() * 0.5) * Math.max(0, Math.min(1, (h - y) / (h * 0.35)));
+      if (a <= 0.02) continue;
+      c.fillStyle = 'rgba(236,230,255,' + a.toFixed(3) + ')'; c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fill();
+      var onRoad = y > L.farY - 6 * u && Math.abs(x - L.cx) < L.nearW * 0.62;
+      if (r > 1.05 * s && !onRoad && twinkles.length < 26) twinkles.push({ x: x, y: y, r: r, ph: rnd() * 6.2832, sp: 0.7 + rnd() * 1.6 });
+    }
+  }
+  function twinkle(c){
+    if (REDUCED || !twinkles.length) return;
+    var tt = performance.now() / 1000, u = L.u;
+    c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+    for (var i = 0; i < twinkles.length; i++) {
+      var s = twinkles[i], k = 0.5 + 0.5 * Math.sin(tt * s.sp + s.ph); if (k < 0.35) continue;
+      var a = (k - 0.35) / 0.65, len = s.r * (2.2 + 2.6 * a);
+      c.strokeStyle = 'rgba(240,232,255,' + (0.55 * a).toFixed(3) + ')'; c.lineWidth = Math.max(0.6, 0.5 * s.r);
+      c.beginPath(); c.moveTo(s.x - len, s.y); c.lineTo(s.x + len, s.y); c.moveTo(s.x, s.y - len); c.lineTo(s.x, s.y + len); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,' + (0.7 * a).toFixed(3) + ')'; c.beginPath(); c.arc(s.x, s.y, s.r * 0.9, 0, 6.2832); c.fill();
+    }
+    c.restore();
+  }
+
   function drawStatic(){
     var w = L.w, h = L.h, u = L.u, c = sx;
     sc.width = cv.width; sc.height = cv.height; c.setTransform(dpr, 0, 0, dpr, 0, 0);
     var g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#150927'); g.addColorStop(0.55, '#120a24'); g.addColorStop(1, '#100a21'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    dream(c, w, h, u);
     c.strokeStyle = 'rgba(255,255,255,0.04)'; c.lineWidth = 1;
     [1, 0.75, 0.55, 0.38, 0.24, 0.12, 0.03].forEach(function(z){ var y = yAt(z); c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); });
     for (var j = -7; j <= 7; j++) { if (Math.abs(j) <= 2) continue; var xb = L.cx + j * L.nearW * 0.5, tt = (L.farY - L.vpY) / (h - L.vpY); c.beginPath(); c.moveTo(L.cx + (xb - L.cx) * tt, L.farY); c.lineTo(xb, h); c.stroke(); }
@@ -468,6 +511,7 @@ export function createGame(env) {
     var c = cx, u = L.u, A = D.A;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.drawImage(sc, 0, 0, L.w, L.h);
+    twinkle(c);
     var combo = st.combo, fever = t >= climaxT && t < climaxEnd, lineC = combo >= 100 || fever ? '#ff9f0a' : combo >= 50 ? '#bf5af2' : '#7d7aff';
     var approach = [0, 0, 0, 0];
     for (var a = nIdx; a < notes.length; a++) { var an = notes[a]; if (an.t - t > beat) break; if (!an.judged && an.t >= t - 0.05) approach[an.lane] = 1; }
