@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "python3 -m http.server 5186 --bind 0.0.0.0 --directory dist",
     "test": "node --test tests/*.test.js",
-    "check": "node --check dist/shell.js && node --check dist/vm.js && node --check dist/play.js && node --check dist/screens-logic.js && node --check dist/screens.js && node --check dist/share.js && node --check dist/qrcode.js && node --check dist/analyze-worker.js && node --check dist/audio.js && node --check dist/engine.js && node --check dist/beat-analysis.js && node --check dist/songs.js && node --check dist/classics.js && node --check dist/ranking.js && node --check dist/en.js && node --check \"functions/api/[[path]].js\" && node --check dist/member-songs.js && node --check scripts/analyze-pcm.mjs && node --check scripts/pcm.mjs",
+    "check": "node --check dist/shell.js && node --check dist/vm.js && node --check dist/play.js && node --check dist/screens-logic.js && node --check dist/screens.js && node --check dist/screen-classes.js && node --check dist/share.js && node --check dist/qrcode.js && node --check dist/analyze-worker.js && node --check dist/audio.js && node --check dist/engine.js && node --check dist/beat-analysis.js && node --check dist/songs.js && node --check dist/classics.js && node --check dist/ranking.js && node --check dist/en.js && node --check \"functions/api/[[path]].js\" && node --check dist/member-songs.js && node --check scripts/analyze-pcm.mjs && node --check scripts/pcm.mjs",
     "tags": "python3 scripts/version-tags.py",
     "design": "node scripts/import-design.mjs && python3 scripts/version-tags.py"
   }

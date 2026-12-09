@@ -5,6 +5,7 @@ import SCREENS from './screens.js?v=f8e7e8893f';
 import * as V from './vm.js?v=8d49ffc4f5';
 import { createGame } from './play.js?v=2d819ba0dd';
 import * as SCREEN_LOGIC from './screens-logic.js?v=234ba5fe4b';
+import screenClasses from './screen-classes.js?v=110509afd7';
 
 const T = V.T;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -19,11 +20,11 @@ class DCLogic {
   forceUpdate() { if (this._render) this._render(); }
 }
 const DEFS = {};
+// Each screen's script as code (screen-classes.js, made with screens.js), so nothing is eval'd.
+const CLASSES = screenClasses(DCLogic);
 for (const [name, d] of Object.entries(SCREENS.screens)) {
   const tpl = document.createElement('template'); tpl.innerHTML = d.markup;
-  let cls;
-  try { cls = new Function('DCLogic', d.script + '\n;return Component;')(DCLogic); }
-  catch (e) { console.error(name, e); cls = class extends DCLogic { renderVals() { return {}; } }; }
+  const cls = CLASSES[name] || class extends DCLogic { renderVals() { return {}; } };
   DEFS[name] = { title: d.title, w: d.w, h: d.h, tpl, cls };
 }
 const HOLE = /\{\{\s*([^}]*?)\s*\}\}/g;
@@ -136,6 +137,9 @@ function leaveGame() {
 }
 
 // ---------------------------------------------------------------- screens, layers, navigation
+// The screen's #name on this page's own address. A bare '#x' resolves against <base>, and vipermix.cc
+// serves the game at /game/ with <base href="/static/game/">, so it would move the address bar there.
+const here = hash => location.pathname + location.search + hash;
 const rootEl = document.getElementById('root');
 let curLayer = null, cur = null, curInst = null, timers = [], navStack = [];
 const PLAY = { 'Countdown.dc.html': 1, 'Gameplay.dc.html': 1, 'Fever.dc.html': 1, 'Portrait.dc.html': 1, 'Desktop.dc.html': 1, 'GameplayChase.dc.html': 1 };
@@ -211,7 +215,7 @@ function show(name, props, opts) {
   swapLayer(layer);
   document.title = T(DEFS[name].title.replace(/（.*$/, '')) + ' · VIPERMIX';
   if (!opts.fromBack) { navStack.push({ name, props: props || null }); if (navStack.length > 40) navStack.shift(); }
-  if (!opts.fromPop) { try { history.pushState({ s: stem(name) }, '', '#' + stem(name)); } catch {} }
+  if (!opts.fromPop) { try { history.pushState({ s: stem(name) }, '', here('#' + stem(name))); } catch {} }
   return curInst;
 }
 // Draw the current screen again (new data arrived, the language changed); pause/sync overlays too.
@@ -247,7 +251,7 @@ async function startGame(s, portrait) {
   cur = 'PLAY';
   document.body.classList.add('playing');
   Game.start(cfg, { portrait });
-  try { history.pushState({ s: 'play' }, '', '#play'); } catch {}
+  try { history.pushState({ s: 'play' }, '', here('#play')); } catch {}
 }
 const gamePortraitFor = from => V.settings.orient === 'portrait' || (V.settings.orient !== 'landscape' && (window.innerHeight > window.innerWidth * 1.1 || isPortraitScreen(from)));
 let pauseDiff = null, previewId = null, shareModule = null;
@@ -478,6 +482,6 @@ V.loadMine().then(() => redrawAll());
 V.loadSite().then(list => { if (list.length) redrawAll(); });
 let startScreen = location.hash ? location.hash.slice(1) + '.dc.html' : 'Main.dc.html';
 if (!DEFS[startScreen] || startScreen === 'play.dc.html' || PLAY[startScreen]) startScreen = 'Main.dc.html';
-try { history.replaceState({ s: stem(startScreen) }, '', '#' + stem(startScreen)); } catch {}
+try { history.replaceState({ s: stem(startScreen) }, '', here('#' + stem(startScreen))); } catch {}
 document.documentElement.lang = V.getLang() === 'en' ? 'en' : 'zh-CN';
 show(startScreen, null, { fromPop: true });
