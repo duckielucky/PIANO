@@ -8,6 +8,7 @@ const TAG = {
   orig: { text: '原创', bg: 'rgba(64,156,255,0.14)', color: '#409cff' },
   piano: { text: '挑战 · 钢琴', bg: 'rgba(255,179,64,0.16)', color: '#ffb340' },
   upload: { text: '上传的', bg: 'rgba(255,255,255,0.1)', color: '#b4b3ff' },
+  vipermix: { text: 'VIPERMIX', bg: 'rgba(125,122,255,0.16)', color: '#b4b3ff' },
   add: { text: '从手机选', bg: 'rgba(64,156,255,0.14)', color: '#409cff' },
   lock: { text: '需购买', bg: 'rgba(255,159,10,0.14)', color: '#ff9f0a' },
 };
@@ -21,16 +22,17 @@ const LEVEL_TEXT = {
 
 // ---------------------------------------------------------------- song cards
 export function songMeta(s) {
-  const V = VM(), parts = [s.bpm + ' BPM'];
+  const V = VM(), parts = s.bpm ? [s.bpm + ' BPM'] : [];
+  if (s.kind === 'vipermix' && s.artist) parts.unshift(s.artist);
   if (s.kind === 'synth') parts.push(t('合成曲'));
-  else parts.push(V.mmss(Math.min(s.duration, s.kind === 'classical' ? s.duration : 120)));
+  else parts.push(V.mmss(Math.min(s.duration, s.kind === 'classical' ? s.duration : V.SONG_LIMIT)));
   if (s.key) parts.push(s.key.name + ' ' + t(s.key.mode === 'major' ? '大调' : '小调'));
   if (s.kind === 'classical') parts.push(t('贝多芬'));
   return parts.join(' · ');
 }
 export function card(s, i, hi, open) {
   const V = VM(), c = s.tone % 2 === 0 ? '#7d7aff' : '#409cff', best = V.bestRank(s.id);
-  const tags = s.kind === 'synth' ? [tag('orig')] : s.kind === 'classical' ? [tag('piano')] : s.kind === 'upload' ? [tag('upload')] : [];
+  const tags = s.kind === 'synth' ? [tag('orig')] : s.kind === 'classical' ? [tag('piano')] : s.kind === 'upload' ? [tag('upload')] : s.kind === 'vipermix' ? [tag('vipermix')] : [];
   return {
     id: s.id, bpm: s.bpm, locked: false, uploader: '', title: V.titleOf(s), meta: songMeta(s), tags,
     hasBest: !!best, best: best || '', bestColor: V.RANK_COLOR[best] || '#a1a1a6',
@@ -56,7 +58,7 @@ export function boardLine(s, diff) {
 export function songSelect(c, upright) {
   const V = VM(), st = c.state || {}, P = c.props || {};
   const tab = st.tab || P.startTab || 'builtin', q = (st.q || '').trim().toLowerCase(), sort = st.sort || 'list';
-  let pool = tab === 'mine' ? V.mineSongs() : tab === 'builtin' ? V.BUILTIN : [];
+  let pool = tab === 'mine' ? [...V.siteSongs(), ...V.mineSongs()] : tab === 'builtin' ? V.BUILTIN : [];
   if (q) pool = pool.filter(s => (V.titleOf(s) + ' ' + s.title + ' ' + (s.titleZh || '')).toLowerCase().includes(q));
   if (sort === 'bpm') pool = pool.slice().sort((a, b) => a.bpm - b.bpm);
   // The sheet: the song picked (by id, so a redraw keeps it), or the one this screen was opened for.
@@ -67,13 +69,18 @@ export function songSelect(c, upright) {
   if (!sel) sel = pool[0] || V.BUILTIN[0];
   const levels = V.levelsOf(sel);
   const diff = levels.includes(st.diff) ? st.diff : levels.includes(P.diff) ? P.diff : (V.last() && levels.includes(V.last().diff) ? V.last().diff : levels[Math.min(1, levels.length - 1)]);
-  const open = s => e => { if (e && e.preventDefault) e.preventDefault(); V.audio.stopPreview(); c.setState({ sel: s.id, preview: false }); };
+  const open = s => e => {
+    if (e && e.preventDefault) e.preventDefault(); V.audio.stopPreview();
+    // A VIPERMIX song needs its notes from the site first: "正在准备音符", then back here with the song open.
+    if (s.kind === 'vipermix' && !s.analysis) { V.openSiteSong(s, upright); return; }
+    c.setState({ sel: s.id, preview: false });
+  };
   const songs = pool.map((s, i) => card(s, i, sheetOpen && s.id === sel.id, open(s)));
   if (tab === 'mine') songs.unshift({ id: '', bpm: '', title: t('＋ 上传一首歌'), meta: t('MP3 / M4A / WAV · 几秒钟生成音符 · 歌只存在这台设备上'), tags: [tag('add')], hasBest: false, best: '', bestColor: '#a1a1a6',
     tone: '#16264f', bars: [10, 18, 26, 18, 10].map(h => ({ h, c: '#409cff' })), href: '#', border: 'rgba(64,156,255,0.4)', bg: 'rgba(22,38,79,0.55)', open: e => { e && e.preventDefault && e.preventDefault(); V.pickSong(); } });
-  const mineCount = V.mineSongs().length, builtinCount = V.BUILTIN.length;
+  const siteCount = V.siteSongs().length, mineCount = siteCount + V.mineSongs().length, builtinCount = V.BUILTIN.length;
   const defs = [
-    { id: 'mine', label: t('我的歌'), count: String(mineCount), short: String(mineCount), sub: t('从手机上传 · 存在这台设备') },
+    { id: 'mine', label: t('我的歌'), count: String(mineCount), short: String(mineCount), sub: t(V.ON_SITE ? 'VIPERMIX 买的 · 手机上传的' : '从手机上传 · 存在这台设备') },
     { id: 'public', label: t('大众'), count: '—', short: '—', sub: t('会员分享 · 即将上线') },
     { id: 'builtin', label: t(upright ? '自带' : '游戏自带'), count: String(builtinCount), short: String(builtinCount), sub: t('录音 {a} · 合成 {b} · 钢琴 {c}', { a: 8, b: 3, c: 3 }) },
   ];
@@ -97,7 +104,7 @@ export function songSelect(c, upright) {
   return {
     tabs, songs, sel: selCard, levels: lv, diff,
     groupTitle: defs.find(d => d.id === tab).label,
-    groupCount: tab === 'mine' ? t('{n} 首 · 只存在这台设备上', { n: mineCount }) : tab === 'builtin' ? t('{n} 首', { n: builtinCount }) : t('即将上线'),
+    groupCount: tab === 'mine' ? (siteCount ? t('{n} 首', { n: mineCount }) : t('{n} 首 · 只存在这台设备上', { n: mineCount })) : tab === 'builtin' ? t('{n} 首', { n: builtinCount }) : t('即将上线'),
     searchHint: t(tab === 'public' ? '歌名 / 上传者' : '搜歌名'), hint: t(tab === 'public' ? '歌名 / 上传者' : '搜歌名'),
     q: st.q || '', onSearch: e => c.setState({ q: e.target.value }),
     sortLabel: t(sort === 'bpm' ? 'BPM ↑' : '默认'), sort: t(sort === 'bpm' ? 'BPM ↑' : '默认'), toggleSort: () => c.setState({ sort: sort === 'bpm' ? 'list' : 'bpm' }),
@@ -115,6 +122,7 @@ export function songSelect(c, upright) {
 const notesCache = new Map();
 function notesOf(s, diff) {
   const k = s.id + '|' + diff;
+  if (s.kind === 'vipermix' && !s.analysis) return 0;     // its notes come from the site when it's opened
   if (!notesCache.has(k)) notesCache.set(k, VM().noteCount(s, diff));
   return notesCache.get(k);
 }

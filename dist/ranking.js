@@ -22,8 +22,12 @@ let myWho = null;
 function remember(who) { myWho = who; }
 export const isMe = row => !!row && (row.who === (myWho || player().id));
 
+// The rankings live with the game's own site (Cloudflare Pages). When vipermix.cc serves the game at
+// /game/, they're asked from there across sites (the API answers any site: CORS is open).
+const RANKINGS_HOST = 'https://piano-6x1.pages.dev';
+const API = (globalThis.location && location.pathname.startsWith('/game') ? RANKINGS_HOST : '') + '/api/v1/';
 async function call(path, options = {}) {
-  const res = await fetch('/api/v1/' + path, { ...options, headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000) });
+  const res = await fetch(API + path, { ...options, headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || String(res.status)), { status: res.status });
   return data;

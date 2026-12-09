@@ -2,9 +2,9 @@
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
 import SCREENS from './screens.js?v=f8e7e8893f';
-import * as V from './vm.js?v=8ffb0cfa88';
+import * as V from './vm.js?v=8d49ffc4f5';
 import { createGame } from './play.js?v=2d819ba0dd';
-import * as SCREEN_LOGIC from './screens-logic.js?v=a609263d43';
+import * as SCREEN_LOGIC from './screens-logic.js?v=234ba5fe4b';
 
 const T = V.T;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -121,7 +121,18 @@ function decorate(host) {
     b.style.background = on ? '#f5f5f7' : 'transparent'; b.style.color = on ? '#120a24' : '#a1a1a6'; b.style.fontWeight = on ? '700' : '600';
     b.onclick = e => { e.preventDefault(); if (!on) { V.setLang(k === 'EN' ? 'en' : 'zh'); redrawAll(); } };
   });
-  host.querySelectorAll('a[href="#"]').forEach(a => { if (/VIPERMIX/.test(a.textContent)) { a.href = 'https://vipermix.cc'; } });
+  host.querySelectorAll('a[href="#"]').forEach(a => {
+    if (!/VIPERMIX/.test(a.textContent)) return;
+    // Served by vipermix.cc at /game/: 返回 VIPERMIX goes back to the page the player came from on the same site.
+    if (V.ON_SITE) { a.href = '/'; a.dataset.action = 'leave'; } else a.href = 'https://vipermix.cc';
+  });
+}
+// Back to the site: the page the player came from (same site), or its home page when /game/ was opened directly.
+function leaveGame() {
+  try { if (Game.active) Game.stop(); } catch {}
+  V.audio.stopPreview();
+  try { if (document.referrer && new URL(document.referrer).origin === location.origin && !/\/game\//.test(new URL(document.referrer).pathname)) { location.href = document.referrer; return; } } catch {}
+  location.href = '/';
 }
 
 // ---------------------------------------------------------------- screens, layers, navigation
@@ -248,7 +259,7 @@ function finished(res, port) {
   V.setSetting('tapShift', res.tapShift || 0);
   const inst = show(port ? 'PortraitResults.dc.html' : 'Results.dc.html', { result: res }, { exact: true });
   VM.lastResult = res;
-  (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.prepare(res)).catch(() => {});
+  (shareModule || (shareModule = import('./share.js?v=da85586066'))).then(m => m.prepare(res)).catch(() => {});
   if (res.ranked) sendPlay(res, song, inst);
 }
 function failed(res, port) {
@@ -421,7 +432,7 @@ const VM = window.VM = Object.assign({}, V, {
   back: () => { if (navStack.length > 1) { navStack.pop(); const prev = navStack[navStack.length - 1]; show(prev.name, prev.props, { fromBack: true }); } else show('Main.dc.html'); },
   play: (o, portrait) => startGame(o, portrait == null ? gamePortraitFor(cur) : portrait),
   setPauseDiff: d => { pauseDiff = d; }, game: () => Game, current: () => cur,
-  wantPortrait, actions: {}, lastResult: null,
+  wantPortrait, actions: { leave: leaveGame }, lastResult: null,
   // Your own song: pick a file, then the "正在准备音符" screen while it's analysed.
   pickSong() {
     const input = document.createElement('input'); input.type = 'file'; input.accept = 'audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac';
@@ -438,6 +449,15 @@ const VM = window.VM = Object.assign({}, V, {
     };
     input.click();
   },
+  // A VIPERMIX song (我的歌 on vipermix.cc): its notes are made on the site's server the first time,
+  // so the "正在准备音符" screen shows until they arrive, then the song opens on the song list.
+  openSiteSong(s, upright) {
+    const inst = show('Preparing.dc.html', { progress: 8, title: s.title }, {});
+    let progress = 8;
+    V.siteChart(s, () => { progress = Math.min(92, progress + 7); if (inst && /Preparing/.test(cur || '')) { inst.props = Object.assign({}, inst.props, { progress }); inst._render(); } })
+      .then(() => { if (/Preparing/.test(cur || '')) show('SongSelect.dc.html', { startTab: 'mine', openSong: s.id }, {}); })
+      .catch(() => { if (/Preparing/.test(cur || '')) show('PrepareFailed.dc.html', { reason: 'analysis', title: s.title }, {}); });
+  },
   // 试听: 20 seconds from the song's peak (or its start), on repeat until stopped.
   previewing: id => previewId === id && !!V.audio.previewTrack,
   async preview(s) {
@@ -445,16 +465,17 @@ const VM = window.VM = Object.assign({}, V, {
     await V.audio.unlock();
     const buffer = s.kind === 'synth' ? await Game.renderSynth({ song: s.title, bpm: s.bpm, diff: 'normal' }) : (await V.prepare(s, V.levelsOf(s)[0])).buffer;
     if (previewId !== s.id) return;
-    const real = s.kind === 'recorded' || s.kind === 'upload' ? await V.prepare(s, 'normal') : null;
+    const real = s.kind === 'recorded' || s.kind === 'upload' || s.kind === 'vipermix' ? await V.prepare(s, 'normal') : null;
     const from = real && real.climax ? Math.max(0, real.climax - 4) : s.kind === 'synth' || s.kind === 'classical' ? 0 : Math.min(30, s.duration * 0.25);
     V.audio.preview({ buffer }, from, 20);
   },
-  share: res => (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
+  share: res => (shareModule || (shareModule = import('./share.js?v=da85586066'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
 });
 keysHint();
 
 // ---------------------------------------------------------------- boot
 V.loadMine().then(() => redrawAll());
+V.loadSite().then(list => { if (list.length) redrawAll(); });
 let startScreen = location.hash ? location.hash.slice(1) + '.dc.html' : 'Main.dc.html';
 if (!DEFS[startScreen] || startScreen === 'play.dc.html' || PLAY[startScreen]) startScreen = 'Main.dc.html';
 try { history.replaceState({ s: stem(startScreen) }, '', '#' + stem(startScreen)); } catch {}
