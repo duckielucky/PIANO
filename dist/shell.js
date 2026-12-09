@@ -1,7 +1,7 @@
 // VIPERMIX: the design prototype's screens (screens.js) as the game's pages. This file mounts a screen,
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
-import SCREENS from './screens.js?v=f8e7e8893f';
+import SCREENS from './screens.js?v=13024a8733';
 import * as V from './vm.js?v=8d49ffc4f5';
 import { createGame } from './play.js?v=2d819ba0dd';
 import * as SCREEN_LOGIC from './screens-logic.js?v=234ba5fe4b';
@@ -168,6 +168,20 @@ const DESK = !TOUCH;
 if (DESK) document.body.classList.add('desk');
 function fitFrame(frame, d) {
   const vw = window.innerWidth, vh = window.innerHeight, reserve = DESK && vh > 640 ? 64 : 0;
+  // Phones fill the whole screen, whatever its shape: the design (drawn at one size, e.g. 393×852)
+  // is scaled until all of it fits, then its frame grows to the screen's own shape. Every button
+  // stays on screen; the background, and whatever the design pins to both sides, reach the edges.
+  if (!DESK) {
+    const s = Math.min(vw / d.w, vh / d.h);
+    frame.style.width = vw / s + 'px'; frame.style.height = vh / s + 'px';
+    frame.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+    frame.style.borderRadius = '0px';
+    frame.style.setProperty('--fw', vw / s + 'px'); frame.style.setProperty('--fh', vh / s + 'px');
+    frame.classList.add('fill'); frame.classList.remove('windowed');
+    document.body.classList.remove('roomy');
+    return;
+  }
+  frame.classList.remove('fill');
   let s = Math.min(vw / d.w, (vh - reserve) / d.h);
   if (DESK) s = Math.min(s, d.w >= 1400 ? 1 : 1.15);
   const windowed = d.w * s < vw - 2 || d.h * s < vh - 2;
