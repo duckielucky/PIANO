@@ -38,6 +38,7 @@ export default {
   "S 评级": "S grade",
   "TA 的最佳成绩": "Their best scores",
   "VIPERMIX 玩家": "VIPERMIX player",
+  "VIPERMIX 买的 · 手机上传的": "Bought on VIPERMIX · uploaded from phone",
   "上传的": "Uploaded",
   "上榜": "Join",
   "不上榜": "Not ranked",

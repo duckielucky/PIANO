@@ -9,9 +9,9 @@ export const HARD_WINDOWS = { perfect: .06, great: .11, good: .17, miss: .2 };
 // CHALLENGE (Beethoven, the whole score) is judged tightest of all: ±45 ms for a Perfect.
 export const CHALLENGE_WINDOWS = { perfect: .045, great: .075, good: .1, miss: .12 };
 export const windowsFor = difficulty => difficulty === 'challenge' ? CHALLENGE_WINDOWS : difficulty === 'hard' ? HARD_WINDOWS : WINDOWS;
-// A round lasts two minutes at most: a longer song fades out over the last
+// A round lasts three minutes at most: a longer song fades out over the last
 // three seconds, and its notes stop before the music is too quiet to follow.
-export const SONG_LIMIT = 120, SONG_FADE = 3;
+export const SONG_LIMIT = 180, SONG_FADE = 3;
 export const limitChart = (notes, length) => notes.filter(n => n.time + (n.duration || 0) <= length - SONG_FADE / 2);
 // Tap delay: how late taps land on average, caught up while you play. Every
 // tap that hits a note is a sample; once eight are in, the delay moves 60% of

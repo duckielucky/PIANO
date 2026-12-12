@@ -52,3 +52,6 @@ body.playing:not(.paused) #toast{display:none}
 .ask-go{border:0;background:#5e5ce6;color:#fff}
 .ask-row button:focus-visible{outline:2px solid #7d7aff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.layer,.overlay,#toast{transition:none}}
+/* Phones: the frame takes the screen's shape (shell.js fitFrame). The design's full-size boxes (the
+   screen itself, its backdrops) follow the frame instead of keeping the drawn 393×852 / 852×393. */
+.frame.fill>div:first-child,.frame.fill [style*="width: 393px"][style*="height: 852px"],.frame.fill [style*="width: 852px"][style*="height: 393px"]{width:var(--fw)!important;height:var(--fh)!important}

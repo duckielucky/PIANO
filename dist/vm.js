@@ -1,12 +1,14 @@
 // The game's data for the design screens (shell.js puts it on window.VM, where each screen's script finds
-// it): the songs, your best scores and last game, settings, the online rankings, and your own songs.
+// it): the songs, your best scores and last game, settings, the online rankings, and your own songs
+// (from this phone, and on vipermix.cc the ones in your VIPERMIX library).
 import { SONGS } from './songs.js?v=efe64b43a1';
 import { CLASSICS, makeScoreChart } from './classics.js?v=6d7710a974';
-import { SONG_LIMIT, SONG_FADE, limitChart, syncStep } from './engine.js?v=1d610ed8db';
+import { SONG_LIMIT, SONG_FADE, limitChart, syncStep } from './engine.js?v=485a892415';
 import { makeAudioChart, beatMap } from './beat-analysis.js?v=95db1b40a0';
 import { Soundtrack } from './audio.js?v=10a134baf2';
-import * as R from './ranking.js?v=5b50f8513d';
-import EN from './en.js?v=060e69f4dd';
+import * as R from './ranking.js?v=95c339f9be';
+import EN from './en.js?v=6da95e2254';
+import { loadMemberSongs, loadChart } from './member-songs.js?v=66180dbedc';
 
 const store = {
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch { return fallback; } },
@@ -64,7 +66,7 @@ export const BUILTIN = [...RECORDED, ...SYNTH, ...CLASSICAL];
 
 export const titleOf = s => (s ? (s.kind === 'classical' ? (lang === 'zh' ? s.titleZh + ' · 贝多芬' : s.title + T(' · 贝多芬')) : s.kind === 'synth' ? T(s.title) : s.title) : '');
 export const levelsOf = s => (s && s.kind === 'classical' ? ['challenge'] : LEVELS);
-export const ranked = s => !!s && s.kind !== 'upload';       // your own songs keep a best score on this device only
+export const ranked = s => !!s && s.kind !== 'upload' && s.kind !== 'vipermix';   // your own songs keep a best score on this device only
 
 // Your own songs ("我的歌"): picked from the phone, analysed once, kept on this device (IndexedDB).
 let mine = [];
@@ -85,8 +87,28 @@ export async function loadMine() {
   try { mine = (await idbAll()).sort((a, b) => b.added - a.added).map(asMine); } catch { mine = []; }
   return mine;
 }
+// On vipermix.cc (/game/) 我的歌 also lists the songs the member bought, claimed or uploaded there
+// (/api/game/songs, with their login). Anywhere else the API isn't there and this list stays empty.
+export const ON_SITE = !!globalThis.location && location.pathname.startsWith('/game');
+let site = [];
+const asSite = (t, i) => ({ ...t, id: t.id, kind: 'vipermix', bpm: t.bpm || 0, duration: t.duration || SONG_LIMIT, key: null, bars: [14, 20, 16, 24, 12], tone: i % 4 });
+export async function loadSite() {
+  if (!ON_SITE) return site;
+  try { site = (await loadMemberSongs()).map(asSite); } catch { site = []; }
+  return site;
+}
+export const siteSongs = () => site;
+// A VIPERMIX song's notes are made on the site's server (the same analyzePcm); the first time takes a few seconds.
+export async function siteChart(s, onWait) {
+  if (s.analysis) return s;
+  await loadChart(s, { onWait });
+  s.bpm = Math.round(s.analysis.bpm || s.bpm || 0);
+  s.key = s.analysis.key && s.analysis.key.fit >= 0.6 ? s.analysis.key : null;
+  s.bars = barsOf(s.analysis.waveform);
+  return s;
+}
 export const mineSongs = () => mine;
-export const song = key => BUILTIN.find(s => s.id === key) || mine.find(s => s.id === key) || BUILTIN.find(s => s.title === key || titleOf(s) === key) || mine.find(s => s.title === key) || null;
+export const song = key => BUILTIN.find(s => s.id === key) || mine.find(s => s.id === key) || site.find(s => s.id === key) || BUILTIN.find(s => s.title === key || titleOf(s) === key) || mine.find(s => s.title === key) || null;
 export async function removeMine(id) { await idbDelete(id); await loadMine(); }
 
 // Analysing a song you picked (the "正在准备音符" screen): decode, then find the beats in a worker.
@@ -126,6 +148,8 @@ async function bufferOf(s) {
   let p;
   if (s.kind === 'classical') p = audio.renderScore(s.piece);
   else if (s.kind === 'upload') p = audio.decode(s.bytes.slice(0));
+  // A VIPERMIX song asks for its first ~3 minutes only (Range), so a long song never fills a phone's memory.
+  else if (s.kind === 'vipermix') p = fetch(s.url, { credentials: 'same-origin', headers: s.range ? { Range: s.range } : {} }).then(r => { if (!r.ok) throw new Error('fetch'); return r.arrayBuffer(); }).then(b => audio.decode(b));
   else p = fetch(new URL(s.file, import.meta.url)).then(r => { if (!r.ok) throw new Error('fetch'); return r.arrayBuffer(); }).then(b => audio.decode(b));
   // Only a few decoded songs stay in memory.
   buffers.set(s.id, p); if (buffers.size > 3) buffers.delete(buffers.keys().next().value);
@@ -163,7 +187,10 @@ export async function prepare(s, diff) {
   if (s.kind === 'synth') return null;
   const buffer = await bufferOf(s);
   if (s.kind === 'classical') return { buffer, bpm: s.bpm, notes: makeScoreChart(s.piece), length: s.duration + 1.5, fade: 0 };
-  const length = Math.min(s.duration, SONG_LIMIT), fade = s.duration > SONG_LIMIT ? SONG_FADE : 0, fever = feverOf(s.analysis);
+  if (s.kind === 'vipermix') await siteChart(s);
+  // A VIPERMIX song's audio is only its first ~3 minutes: the round ends where that audio ends, with the fade.
+  const length = Math.min(s.duration, SONG_LIMIT, s.kind === 'vipermix' ? buffer.duration : Infinity);
+  const fade = s.duration > SONG_LIMIT || s.duration > length + 1 ? SONG_FADE : 0, fever = feverOf(s.analysis);
   const notes = feverDoubles(limitChart(makeAudioChart(s.analysis, ENGINE[diff]), length), fever, diff);
   return { buffer, bpm: s.analysis.bpm || s.bpm, notes, length, fade, climax: fever ? fever.from : null, climaxEnd: fever ? Math.min(fever.to, length) : null };
 }
@@ -214,4 +241,4 @@ export async function submit(res, s) {
   return out;
 }
 export const diffOf = engine => Object.keys(ENGINE).find(k => ENGINE[k] === engine) || 'normal';
-export { syncStep };
+export { syncStep, SONG_LIMIT };

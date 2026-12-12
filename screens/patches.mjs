@@ -20,11 +20,16 @@ const SONG_TITLE = ['>我的歌 · 夜航 Night Drive<', '>我的歌 · {{ title
 // The rings and glow around the grade take the grade's colour (they were always gold).
 const RING = [['stroke="#ffc27a"', 'stroke="{{ rankColor }}"', 3], ['stop-color="#ffc27a"', 'stop-color="{{ rankColor }}"', 2]];
 export default {
+  // The sideways board ran past the bottom of the screen with nothing to scroll (the upright one scrolls):
+  // it now ends at the screen's bottom edge and scrolls, like the upright list.
+  Leaderboard: [['<ol style="position: absolute; left: 264px; top: 118px; width: 544px; margin: 0; padding: 0; list-style: none; display: flex;',
+    '<ol style="position: absolute; left: 264px; top: 118px; bottom: 0; width: 544px; margin: 0; padding: 0 0 14px 0; list-style: none; overflow-y: auto; scrollbar-width: none; display: flex;']],
   // "完成" goes back to where you came from (Settings, or the pause menu in a game).
   SyncTest: [['href="Pause.dc.html"', 'href="Pause.dc.html" data-back="1"']],
   PortraitSyncTest: [['href="Pause.dc.html"', 'href="Pause.dc.html" data-back="1"', 2]],
   DesktopKeys: [['href="Desktop.dc.html"', 'href="Desktop.dc.html" data-back="1"']],
-  SongSelect: [['<span style="flex: 1">排行榜</span>', '<span style="flex: 1; white-space: nowrap">排行榜</span>'], SEARCH('searchHint'), [SORT_BTN, SORT_BTN.replace('<button ', '<button onClick="{{ toggleSort }}" ')], ...EMPTY,
+  // The song list reaches the bottom edge on any screen shape (it stopped at the drawn 393 px height).
+  SongSelect: [['position: absolute; left: 264px; top: 126px; width: 544px; height: 267px; overflow-y: auto', 'position: absolute; left: 264px; top: 126px; width: 544px; bottom: 0; overflow-y: auto'], ['<span style="flex: 1">排行榜</span>', '<span style="flex: 1; white-space: nowrap">排行榜</span>'], SEARCH('searchHint'), [SORT_BTN, SORT_BTN.replace('<button ', '<button onClick="{{ toggleSort }}" ')], ...EMPTY,
     ['<span style="font-size: 11px; color: #8f86a8">买完回来刷新一下，歌就在「我的歌」里。</span>', '<span style="font-size: 11px; color: #8f86a8">{{ emptyNote }}</span>'],
     ['data-song="{{ sel.title }}"', 'data-song="{{ sel.id }}"', 2]],
   PortraitSongSelect: [SEARCH('hint'), [SORT_BTN, SORT_BTN.replace('<button ', '<button onClick="{{ toggleSort }}" ')], ...EMPTY,

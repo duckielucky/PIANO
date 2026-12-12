@@ -1,10 +1,11 @@
 // VIPERMIX: the design prototype's screens (screens.js) as the game's pages. This file mounts a screen,
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
-import SCREENS from './screens.js?v=f8e7e8893f';
-import * as V from './vm.js?v=8ffb0cfa88';
+import SCREENS from './screens.js?v=13024a8733';
+import * as V from './vm.js?v=8d49ffc4f5';
 import { createGame } from './play.js?v=2d819ba0dd';
-import * as SCREEN_LOGIC from './screens-logic.js?v=a609263d43';
+import * as SCREEN_LOGIC from './screens-logic.js?v=234ba5fe4b';
+import screenClasses from './screen-classes.js?v=110509afd7';
 
 const T = V.T;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -19,11 +20,11 @@ class DCLogic {
   forceUpdate() { if (this._render) this._render(); }
 }
 const DEFS = {};
+// Each screen's script as code (screen-classes.js, made with screens.js), so nothing is eval'd.
+const CLASSES = screenClasses(DCLogic);
 for (const [name, d] of Object.entries(SCREENS.screens)) {
   const tpl = document.createElement('template'); tpl.innerHTML = d.markup;
-  let cls;
-  try { cls = new Function('DCLogic', d.script + '\n;return Component;')(DCLogic); }
-  catch (e) { console.error(name, e); cls = class extends DCLogic { renderVals() { return {}; } }; }
+  const cls = CLASSES[name] || class extends DCLogic { renderVals() { return {}; } };
   DEFS[name] = { title: d.title, w: d.w, h: d.h, tpl, cls };
 }
 const HOLE = /\{\{\s*([^}]*?)\s*\}\}/g;
@@ -121,10 +122,24 @@ function decorate(host) {
     b.style.background = on ? '#f5f5f7' : 'transparent'; b.style.color = on ? '#120a24' : '#a1a1a6'; b.style.fontWeight = on ? '700' : '600';
     b.onclick = e => { e.preventDefault(); if (!on) { V.setLang(k === 'EN' ? 'en' : 'zh'); redrawAll(); } };
   });
-  host.querySelectorAll('a[href="#"]').forEach(a => { if (/VIPERMIX/.test(a.textContent)) { a.href = 'https://vipermix.cc'; } });
+  host.querySelectorAll('a[href="#"]').forEach(a => {
+    if (!/VIPERMIX/.test(a.textContent)) return;
+    // Served by vipermix.cc at /game/: 返回 VIPERMIX goes back to the page the player came from on the same site.
+    if (V.ON_SITE) { a.href = '/'; a.dataset.action = 'leave'; } else a.href = 'https://vipermix.cc';
+  });
+}
+// Back to the site: the page the player came from (same site), or its home page when /game/ was opened directly.
+function leaveGame() {
+  try { if (Game.active) Game.stop(); } catch {}
+  V.audio.stopPreview();
+  try { if (document.referrer && new URL(document.referrer).origin === location.origin && !/\/game\//.test(new URL(document.referrer).pathname)) { location.href = document.referrer; return; } } catch {}
+  location.href = '/';
 }
 
 // ---------------------------------------------------------------- screens, layers, navigation
+// The screen's #name on this page's own address. A bare '#x' resolves against <base>, and vipermix.cc
+// serves the game at /game/ with <base href="/static/game/">, so it would move the address bar there.
+const here = hash => location.pathname + location.search + hash;
 const rootEl = document.getElementById('root');
 let curLayer = null, cur = null, curInst = null, timers = [], navStack = [];
 const PLAY = { 'Countdown.dc.html': 1, 'Gameplay.dc.html': 1, 'Fever.dc.html': 1, 'Portrait.dc.html': 1, 'Desktop.dc.html': 1, 'GameplayChase.dc.html': 1 };
@@ -153,6 +168,20 @@ const DESK = !TOUCH;
 if (DESK) document.body.classList.add('desk');
 function fitFrame(frame, d) {
   const vw = window.innerWidth, vh = window.innerHeight, reserve = DESK && vh > 640 ? 64 : 0;
+  // Phones fill the whole screen, whatever its shape: the design (drawn at one size, e.g. 393×852)
+  // is scaled until all of it fits, then its frame grows to the screen's own shape. Every button
+  // stays on screen; the background, and whatever the design pins to both sides, reach the edges.
+  if (!DESK) {
+    const s = Math.min(vw / d.w, vh / d.h);
+    frame.style.width = vw / s + 'px'; frame.style.height = vh / s + 'px';
+    frame.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+    frame.style.borderRadius = '0px';
+    frame.style.setProperty('--fw', vw / s + 'px'); frame.style.setProperty('--fh', vh / s + 'px');
+    frame.classList.add('fill'); frame.classList.remove('windowed');
+    document.body.classList.remove('roomy');
+    return;
+  }
+  frame.classList.remove('fill');
   let s = Math.min(vw / d.w, (vh - reserve) / d.h);
   if (DESK) s = Math.min(s, d.w >= 1400 ? 1 : 1.15);
   const windowed = d.w * s < vw - 2 || d.h * s < vh - 2;
@@ -200,7 +229,7 @@ function show(name, props, opts) {
   swapLayer(layer);
   document.title = T(DEFS[name].title.replace(/（.*$/, '')) + ' · VIPERMIX';
   if (!opts.fromBack) { navStack.push({ name, props: props || null }); if (navStack.length > 40) navStack.shift(); }
-  if (!opts.fromPop) { try { history.pushState({ s: stem(name) }, '', '#' + stem(name)); } catch {} }
+  if (!opts.fromPop) { try { history.pushState({ s: stem(name) }, '', here('#' + stem(name))); } catch {} }
   return curInst;
 }
 // Draw the current screen again (new data arrived, the language changed); pause/sync overlays too.
@@ -236,7 +265,7 @@ async function startGame(s, portrait) {
   cur = 'PLAY';
   document.body.classList.add('playing');
   Game.start(cfg, { portrait });
-  try { history.pushState({ s: 'play' }, '', '#play'); } catch {}
+  try { history.pushState({ s: 'play' }, '', here('#play')); } catch {}
 }
 const gamePortraitFor = from => V.settings.orient === 'portrait' || (V.settings.orient !== 'landscape' && (window.innerHeight > window.innerWidth * 1.1 || isPortraitScreen(from)));
 let pauseDiff = null, previewId = null, shareModule = null;
@@ -248,7 +277,7 @@ function finished(res, port) {
   V.setSetting('tapShift', res.tapShift || 0);
   const inst = show(port ? 'PortraitResults.dc.html' : 'Results.dc.html', { result: res }, { exact: true });
   VM.lastResult = res;
-  (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.prepare(res)).catch(() => {});
+  (shareModule || (shareModule = import('./share.js?v=da85586066'))).then(m => m.prepare(res)).catch(() => {});
   if (res.ranked) sendPlay(res, song, inst);
 }
 function failed(res, port) {
@@ -421,7 +450,7 @@ const VM = window.VM = Object.assign({}, V, {
   back: () => { if (navStack.length > 1) { navStack.pop(); const prev = navStack[navStack.length - 1]; show(prev.name, prev.props, { fromBack: true }); } else show('Main.dc.html'); },
   play: (o, portrait) => startGame(o, portrait == null ? gamePortraitFor(cur) : portrait),
   setPauseDiff: d => { pauseDiff = d; }, game: () => Game, current: () => cur,
-  wantPortrait, actions: {}, lastResult: null,
+  wantPortrait, actions: { leave: leaveGame }, lastResult: null,
   // Your own song: pick a file, then the "正在准备音符" screen while it's analysed.
   pickSong() {
     const input = document.createElement('input'); input.type = 'file'; input.accept = 'audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac';
@@ -438,6 +467,15 @@ const VM = window.VM = Object.assign({}, V, {
     };
     input.click();
   },
+  // A VIPERMIX song (我的歌 on vipermix.cc): its notes are made on the site's server the first time,
+  // so the "正在准备音符" screen shows until they arrive, then the song opens on the song list.
+  openSiteSong(s, upright) {
+    const inst = show('Preparing.dc.html', { progress: 8, title: s.title }, {});
+    let progress = 8;
+    V.siteChart(s, () => { progress = Math.min(92, progress + 7); if (inst && /Preparing/.test(cur || '')) { inst.props = Object.assign({}, inst.props, { progress }); inst._render(); } })
+      .then(() => { if (/Preparing/.test(cur || '')) show('SongSelect.dc.html', { startTab: 'mine', openSong: s.id }, {}); })
+      .catch(() => { if (/Preparing/.test(cur || '')) show('PrepareFailed.dc.html', { reason: 'analysis', title: s.title }, {}); });
+  },
   // 试听: 20 seconds from the song's peak (or its start), on repeat until stopped.
   previewing: id => previewId === id && !!V.audio.previewTrack,
   async preview(s) {
@@ -445,18 +483,19 @@ const VM = window.VM = Object.assign({}, V, {
     await V.audio.unlock();
     const buffer = s.kind === 'synth' ? await Game.renderSynth({ song: s.title, bpm: s.bpm, diff: 'normal' }) : (await V.prepare(s, V.levelsOf(s)[0])).buffer;
     if (previewId !== s.id) return;
-    const real = s.kind === 'recorded' || s.kind === 'upload' ? await V.prepare(s, 'normal') : null;
+    const real = s.kind === 'recorded' || s.kind === 'upload' || s.kind === 'vipermix' ? await V.prepare(s, 'normal') : null;
     const from = real && real.climax ? Math.max(0, real.climax - 4) : s.kind === 'synth' || s.kind === 'classical' ? 0 : Math.min(30, s.duration * 0.25);
     V.audio.preview({ buffer }, from, 20);
   },
-  share: res => (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
+  share: res => (shareModule || (shareModule = import('./share.js?v=da85586066'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
 });
 keysHint();
 
 // ---------------------------------------------------------------- boot
 V.loadMine().then(() => redrawAll());
+V.loadSite().then(list => { if (list.length) redrawAll(); });
 let startScreen = location.hash ? location.hash.slice(1) + '.dc.html' : 'Main.dc.html';
 if (!DEFS[startScreen] || startScreen === 'play.dc.html' || PLAY[startScreen]) startScreen = 'Main.dc.html';
-try { history.replaceState({ s: stem(startScreen) }, '', '#' + stem(startScreen)); } catch {}
+try { history.replaceState({ s: stem(startScreen) }, '', here('#' + stem(startScreen))); } catch {}
 document.documentElement.lang = V.getLang() === 'en' ? 'en' : 'zh-CN';
 show(startScreen, null, { fromPop: true });
