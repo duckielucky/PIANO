@@ -9,7 +9,7 @@ const GRAD = { S: ['#ffe3b3', '#ff9f0a', '#ff8a00', 'rgba(255,159,10,0.45)'], A:
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 
 export async function drawCard(res) {
-  const V = window.VM, T = V.T, url = location.origin + '/', host = location.host;
+  const V = window.VM, T = V.T, url = location.origin + (V.ON_SITE ? '/game/' : '/'), host = location.host;
   const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
   const c = cv.getContext('2d'); c.scale(S, S);
   const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1a0d33'); bg.addColorStop(0.55, '#120a24'); bg.addColorStop(1, '#0d0719'); c.fillStyle = bg; c.fillRect(0, 0, W, H);

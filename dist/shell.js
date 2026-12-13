@@ -1,10 +1,11 @@
 // VIPERMIX: the design prototype's screens (screens.js) as the game's pages. This file mounts a screen,
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
-import SCREENS from './screens.js?v=f8e7e8893f';
-import * as V from './vm.js?v=b302f1b643';
-import { createGame } from './play.js?v=11321ebfd8';
-import * as SCREEN_LOGIC from './screens-logic.js?v=a609263d43';
+import SCREENS from './screens.js?v=11049865ef';
+import * as V from './vm.js?v=0fb2bdd2ef';
+import { createGame } from './play.js?v=d0f8528894';
+import * as SCREEN_LOGIC from './screens-logic.js?v=dade1350cb';
+import screenClasses from './screen-classes.js?v=110509afd7';
 
 const T = V.T;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -19,11 +20,11 @@ class DCLogic {
   forceUpdate() { if (this._render) this._render(); }
 }
 const DEFS = {};
+// Each screen's script as code (screen-classes.js, made with screens.js), so nothing is eval'd.
+const CLASSES = screenClasses(DCLogic);
 for (const [name, d] of Object.entries(SCREENS.screens)) {
   const tpl = document.createElement('template'); tpl.innerHTML = d.markup;
-  let cls;
-  try { cls = new Function('DCLogic', d.script + '\n;return Component;')(DCLogic); }
-  catch (e) { console.error(name, e); cls = class extends DCLogic { renderVals() { return {}; } }; }
+  const cls = CLASSES[name] || class extends DCLogic { renderVals() { return {}; } };
   DEFS[name] = { title: d.title, w: d.w, h: d.h, tpl, cls };
 }
 const HOLE = /\{\{\s*([^}]*?)\s*\}\}/g;
@@ -121,10 +122,25 @@ function decorate(host) {
     b.style.background = on ? '#f5f5f7' : 'transparent'; b.style.color = on ? '#120a24' : '#a1a1a6'; b.style.fontWeight = on ? '700' : '600';
     b.onclick = e => { e.preventDefault(); if (!on) { V.setLang(k === 'EN' ? 'en' : 'zh'); redrawAll(); } };
   });
-  host.querySelectorAll('a[href="#"]').forEach(a => { if (/VIPERMIX/.test(a.textContent)) { a.href = 'https://vipermix.cc'; } });
+  host.querySelectorAll('a[href="#"]').forEach(a => {
+    const label = a.textContent.trim();
+    if (label !== '返回 VIPERMIX' && label !== 'Back to VIPERMIX') return;
+    // Served by vipermix.cc at /game/: 返回 VIPERMIX goes back to the page the player came from on the same site.
+    if (V.ON_SITE) { a.href = '/'; a.dataset.action = 'leave'; } else a.href = 'https://vipermix.cc';
+  });
+}
+// Back to the site: the page the player came from (same site), or its home page when /game/ was opened directly.
+function leaveGame() {
+  try { if (Game.active) Game.stop(); } catch {}
+  V.audio.stopPreview();
+  try { if (document.referrer && new URL(document.referrer).origin === location.origin && !/\/game\//.test(new URL(document.referrer).pathname)) { location.href = document.referrer; return; } } catch {}
+  location.href = '/';
 }
 
 // ---------------------------------------------------------------- screens, layers, navigation
+// The screen's #name on this page's own address. A bare '#x' resolves against <base>, and vipermix.cc
+// serves the game at /game/ with <base href="/static/game/">, so it would move the address bar there.
+const here = hash => location.pathname + location.search + hash;
 const rootEl = document.getElementById('root');
 let curLayer = null, cur = null, curInst = null, timers = [], navStack = [];
 const PLAY = { 'Countdown.dc.html': 1, 'Gameplay.dc.html': 1, 'Fever.dc.html': 1, 'Portrait.dc.html': 1, 'Desktop.dc.html': 1, 'GameplayChase.dc.html': 1 };
@@ -149,17 +165,45 @@ function mapOrient(name, props) {
 const stem = f => f.replace(/\.dc\.html$/, '');
 const isPortraitScreen = f => { const d = DEFS[f]; return !!(d && d.h > d.w); };
 const wantPortrait = () => V.settings.orient === 'portrait' || (V.settings.orient === 'auto' && window.innerHeight > window.innerWidth * 1.1);
-const DESK = !TOUCH;
-if (DESK) document.body.classList.add('desk');
-function fitFrame(frame, d) {
-  const vw = window.innerWidth, vh = window.innerHeight, reserve = DESK && vh > 640 ? 64 : 0;
+const isTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+const WIDE_SCREENS = new Set(['SongSelect.dc.html', 'Preparing.dc.html', 'Leaderboard.dc.html']);
+if (!isTouch()) document.body.classList.add('desk');
+function fitFrame(frame, d, name) {
+  const touch = isTouch(), desk = !touch;
+  document.body.classList.toggle('desk', desk);
+  const vw = window.innerWidth, vh = window.innerHeight, reserve = desk && vh > 640 ? 64 : 0;
+  // Phones fill the whole screen, whatever its shape: the design (drawn at one size, e.g. 393×852)
+  // is scaled until all of it fits, then its frame grows to the screen's own shape. Every button
+  // stays on screen; the background, and whatever the design pins to both sides, reach the edges.
+  if (!desk) {
+    const s = Math.min(vw / d.w, vh / d.h);
+    frame.style.width = vw / s + 'px'; frame.style.height = vh / s + 'px';
+    frame.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+    frame.style.borderRadius = '0px';
+    frame.style.setProperty('--fw', vw / s + 'px'); frame.style.setProperty('--fh', vh / s + 'px');
+    frame.classList.add('fill'); frame.classList.remove('windowed', 'desk-wide');
+    document.body.classList.remove('roomy');
+    return;
+  }
+  frame.classList.remove('fill');
+  if (name && WIDE_SCREENS.has(name) && vw >= 960 && vh >= 560) {
+    const w = Math.min(1320, vw - 48), h = Math.min(780, vh - reserve - 24);
+    frame.style.width = w + 'px'; frame.style.height = h + 'px';
+    frame.style.transform = 'translate(-50%,' + (reserve ? 'calc(-50% - ' + Math.round(reserve / 2) + 'px)' : '-50%') + ')';
+    frame.style.borderRadius = '20px';
+    frame.style.setProperty('--fw', w + 'px'); frame.style.setProperty('--fh', h + 'px');
+    frame.classList.add('desk-wide', 'windowed');
+    document.body.classList.toggle('roomy', reserve > 0);
+    return;
+  }
+  frame.classList.remove('desk-wide');
   let s = Math.min(vw / d.w, (vh - reserve) / d.h);
-  if (DESK) s = Math.min(s, d.w >= 1400 ? 1 : 1.15);
+  if (desk) s = Math.min(s, d.w >= 1400 ? 1 : 1.15);
   const windowed = d.w * s < vw - 2 || d.h * s < vh - 2;
   frame.style.width = d.w + 'px'; frame.style.height = d.h + 'px';
   frame.style.transform = 'translate(-50%,' + (reserve ? 'calc(-50% - ' + Math.round(reserve / 2) + 'px)' : '-50%') + ') scale(' + s + ')';
   frame.style.borderRadius = (windowed ? (d.w <= 400 ? 40 : d.w <= 900 ? 24 : 16) : 0) + 'px';
-  frame.classList.toggle('windowed', windowed && DESK);
+  frame.classList.toggle('windowed', windowed && desk);
   document.body.classList.toggle('roomy', reserve > 0);
 }
 function drawBg() {
@@ -193,14 +237,14 @@ function show(name, props, opts) {
   const layer = document.createElement('div'); layer.className = 'layer enter';
   const frame = document.createElement('div'); frame.className = 'frame';
   layer.appendChild(frame); rootEl.appendChild(layer);
-  layer._frame = frame; layer._def = DEFS[name];
+  layer._frame = frame; layer._def = DEFS[name]; layer._name = name;
   cur = name;
   curInst = mount(name, props || {}, frame); layer._inst = curInst;
-  fitFrame(frame, DEFS[name]);
+  fitFrame(frame, DEFS[name], name);
   swapLayer(layer);
   document.title = T(DEFS[name].title.replace(/（.*$/, '')) + ' · VIPERMIX';
   if (!opts.fromBack) { navStack.push({ name, props: props || null }); if (navStack.length > 40) navStack.shift(); }
-  if (!opts.fromPop) { try { history.pushState({ s: stem(name) }, '', '#' + stem(name)); } catch {} }
+  if (!opts.fromPop) { try { history.pushState({ s: stem(name) }, '', here('#' + stem(name))); } catch {} }
   return curInst;
 }
 // Draw the current screen again (new data arrived, the language changed); pause/sync overlays too.
@@ -213,7 +257,7 @@ function redrawAll() {
 V.onDataChange(() => { if (!Game.active || Game.paused) redrawAll(); });
 
 // ---------------------------------------------------------------- playing a song
-let starting = 0;
+let starting = 0, roundTicket = null;
 // The first time a song is played it has to download, which can take a few seconds on a phone: a card in the
 // middle of the screen shows it's coming (with a percentage and 取消), so the tap on Play never looks ignored.
 let loadCard = null, loadShowT = 0;
@@ -245,6 +289,7 @@ async function startGame(s, portrait) {
   const diff = V.levelsOf(song).includes(s.diff) ? s.diff : V.levelsOf(song)[0];
   const target = s.targetName ? { name: s.targetName, score: +s.targetScore || 0 } : null;
   const go = ++starting;
+  roundTicket = null;
   Game.unlock(); V.audio.unlock().catch(() => {});
   timers.forEach(clearTimeout); timers = [];
   V.audio.stopPreview();
@@ -258,51 +303,44 @@ async function startGame(s, portrait) {
   }
   if (go !== starting) return;
   V.setLast(song.id, diff);
+  roundTicket = V.startRound(song, diff);
   const cfg = { id: song.id, song: V.titleOf(song), bpm: song.bpm, diff, target, real, kind: song.kind };
   cur = 'PLAY';
   document.body.classList.add('playing');
   Game.start(cfg, { portrait });
-  try { history.pushState({ s: 'play' }, '', '#play'); } catch {}
+  try { history.pushState({ s: 'play' }, '', here('#play')); } catch {}
 }
 const gamePortraitFor = from => V.settings.orient === 'portrait' || (V.settings.orient !== 'landscape' && (window.innerHeight > window.innerWidth * 1.1 || isPortraitScreen(from)));
 let pauseDiff = null, previewId = null, shareModule = null;
-// A finished game: best score on this device, then the online ranking (a name is asked for once).
+// A finished game: best score on this device, then the online ranking (logged-in members only).
 function finished(res, port) {
   const song = V.song(res.id);
+  const ticketP = roundTicket; roundTicket = null;
   res.newBest = V.saveBest(res.id, res.diff, res) && !res.target;
-  res.rankInfo = null; res.ranked = V.ranked(song);
+  res.rankInfo = null; res.ranked = V.ranked(song); res.loggedIn = V.isLoggedIn();
   V.setSetting('tapShift', res.tapShift || 0);
   const inst = show(port ? 'PortraitResults.dc.html' : 'Results.dc.html', { result: res }, { exact: true });
   VM.lastResult = res;
-  (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.prepare(res)).catch(() => {});
-  if (res.ranked) sendPlay(res, song, inst);
+  (shareModule || (shareModule = import('./share.js?v=da85586066'))).then(m => m.prepare(res)).catch(() => {});
+  if (res.ranked && res.loggedIn) sendPlay(res, song, inst, ticketP);
 }
 function failed(res, port) {
   const song = V.song(res.id);
+  const ticketP = roundTicket; roundTicket = null;
   V.setSetting('tapShift', res.tapShift || 0);
   show(port ? 'PortraitResultsFailed.dc.html' : 'ResultsFailed.dc.html', { result: res }, { exact: true });
-  if (V.ranked(song) && V.me().name) V.submit(Object.assign({}, res, { rank: '' }), song).catch(() => {});
+  if (V.ranked(song) && V.isLoggedIn() && ticketP) {
+    ticketP.then(r => r && r.ticket && V.submit(Object.assign({}, res, { rank: '' }), song, r.ticket)).catch(() => {});
+  }
 }
-async function sendPlay(res, song, inst) {
-  if (!V.me().name) { const name = await askName(); if (!name) { res.rankInfo = { offline: true, noName: true }; inst && inst._render(); return; } }
+async function sendPlay(res, song, inst, ticketP) {
   res.rankInfo = { pending: true }; inst && inst._render();
-  try { res.rankInfo = await V.submit(res, song); }
-  catch { res.rankInfo = { offline: true }; }
+  try {
+    const round = ticketP ? await ticketP : null;
+    if (!round || !round.ticket) { res.rankInfo = { offline: true }; }
+    else { res.rankInfo = await V.submit(res, song, round.ticket); }
+  } catch { res.rankInfo = { offline: true }; }
   if (inst && inst._render) inst._render();
-}
-// The one thing the design has no screen for: the name you go by on the boards. Asked once.
-function askName() {
-  return new Promise(resolve => {
-    const box = document.createElement('div'); box.className = 'ask';
-    box.innerHTML = `<form class="ask-card" role="dialog" aria-modal="true" aria-labelledby="askTitle"><h2 id="askTitle">${T('给自己起个名字')}</h2>
-      <p>${T('排行榜上显示这个名字，之后可以改。')}</p><input id="askNameInput" maxlength="20" autocomplete="nickname" placeholder="${T('比如 kira.beats')}" required>
-      <div class="ask-row"><button type="button" class="ask-skip">${T('先不上榜')}</button><button type="submit" class="ask-go">${T('上榜')}</button></div></form>`;
-    document.body.appendChild(box);
-    const input = box.querySelector('input'); setTimeout(() => input.focus(), 50);
-    const done = v => { box.remove(); resolve(v); };
-    box.querySelector('.ask-skip').onclick = () => done('');
-    box.querySelector('form').onsubmit = e => { e.preventDefault(); const p = V.setName(input.value); if (p.name) done(p.name); else input.focus(); };
-  });
 }
 
 // ---------------------------------------------------------------- the game (play.js)
@@ -361,7 +399,7 @@ rootEl.addEventListener('click', e => {
   const a = e.target.closest('a[href]');
   if (!a || !rootEl.contains(a)) return;
   const h = a.getAttribute('href') || '';
-  if (/^https?:/.test(h)) { e.preventDefault(); window.open(h, '_blank', 'noopener'); return; }
+  if (/^https?:/.test(h) || (a.getAttribute('target') === '_blank' && h && h !== '#')) { e.preventDefault(); window.open(h, '_blank', 'noopener'); return; }
   e.preventDefault();
   if (a.dataset.action) { const fn = VM.actions[a.dataset.action]; if (fn) fn(a.dataset, a); return; }
   if (!/\.dc\.html$/.test(h)) return;
@@ -394,7 +432,7 @@ window.addEventListener('resize', () => {
     const want = wantPortrait(), is = isPortraitScreen(cur), twin = want && !is ? P_MAP[cur] : !want && is ? L_MAP[cur] : null;
     if (twin && DEFS[twin]) { const keep = curLayer && curLayer._inst ? curLayer._inst.props : null; show(twin, keep, { exact: true, fromBack: true }); return; }
   }
-  if (curLayer && curLayer._frame) fitFrame(curLayer._frame, curLayer._def);
+  if (curLayer && curLayer._frame) fitFrame(curLayer._frame, curLayer._def, curLayer._name);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (Game.active) Game.pause(); V.audio.stopPreview(); } });
 
@@ -447,7 +485,7 @@ const VM = window.VM = Object.assign({}, V, {
   back: () => { if (navStack.length > 1) { navStack.pop(); const prev = navStack[navStack.length - 1]; show(prev.name, prev.props, { fromBack: true }); } else show('Main.dc.html'); },
   play: (o, portrait) => startGame(o, portrait == null ? gamePortraitFor(cur) : portrait),
   setPauseDiff: d => { pauseDiff = d; }, game: () => Game, current: () => cur,
-  wantPortrait, actions: {}, lastResult: null,
+  wantPortrait, actions: { leave: leaveGame }, lastResult: null,
   // Your own song: pick a file, then the "正在准备音符" screen while it's analysed.
   pickSong() {
     const input = document.createElement('input'); input.type = 'file'; input.accept = 'audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac';
@@ -464,6 +502,15 @@ const VM = window.VM = Object.assign({}, V, {
     };
     input.click();
   },
+  // A VIPERMIX song (我的歌 on vipermix.cc): its notes are made on the site's server the first time,
+  // so the "正在准备音符" screen shows until they arrive, then the song opens on the song list.
+  openSiteSong(s, upright) {
+    const inst = show('Preparing.dc.html', { progress: 8, title: s.title }, {});
+    let progress = 8;
+    V.siteChart(s, () => { progress = Math.min(92, progress + 7); if (inst && /Preparing/.test(cur || '')) { inst.props = Object.assign({}, inst.props, { progress }); inst._render(); } })
+      .then(() => { if (/Preparing/.test(cur || '')) show('SongSelect.dc.html', { startTab: 'mine', openSong: s.id }, {}); })
+      .catch(() => { if (/Preparing/.test(cur || '')) show('PrepareFailed.dc.html', { reason: 'analysis', title: s.title }, {}); });
+  },
   // 试听: 20 seconds from the song's peak (or its start), on repeat until stopped.
   previewing: id => previewId === id && !!V.audio.previewTrack,
   async preview(s) {
@@ -471,18 +518,20 @@ const VM = window.VM = Object.assign({}, V, {
     await V.audio.unlock();
     const buffer = s.kind === 'synth' ? await Game.renderSynth({ song: s.title, bpm: s.bpm, diff: 'normal' }) : (await V.prepare(s, V.levelsOf(s)[0])).buffer;
     if (previewId !== s.id) return;
-    const real = s.kind === 'recorded' || s.kind === 'upload' ? await V.prepare(s, 'normal') : null;
+    const real = s.kind === 'recorded' || s.kind === 'upload' || s.kind === 'vipermix' ? await V.prepare(s, 'normal') : null;
     const from = real && real.climax ? Math.max(0, real.climax - 4) : s.kind === 'synth' || s.kind === 'classical' ? 0 : Math.min(30, s.duration * 0.25);
     V.audio.preview({ buffer }, from, 20);
   },
-  share: res => (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
+  share: res => (shareModule || (shareModule = import('./share.js?v=da85586066'))).then(m => m.shareResult(res || VM.lastResult)).catch(() => say(T('没能做出成绩图'))),
 });
 keysHint();
 
 // ---------------------------------------------------------------- boot
 V.loadMine().then(() => redrawAll());
+V.loadSite().then(list => { if (list.length) redrawAll(); });
+V.loadMe().then(() => redrawAll());
 let startScreen = location.hash ? location.hash.slice(1) + '.dc.html' : 'Main.dc.html';
 if (!DEFS[startScreen] || startScreen === 'play.dc.html' || PLAY[startScreen]) startScreen = 'Main.dc.html';
-try { history.replaceState({ s: stem(startScreen) }, '', '#' + stem(startScreen)); } catch {}
+try { history.replaceState({ s: stem(startScreen) }, '', here('#' + stem(startScreen))); } catch {}
 document.documentElement.lang = V.getLang() === 'en' ? 'en' : 'zh-CN';
 show(startScreen, null, { fromPop: true });

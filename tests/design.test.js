@@ -82,3 +82,23 @@ test('English covers every text the game shows, and keeps every hole and glued s
     assert.equal(/\s$/.test(en), /\s$/.test(zh), 'trailing space: ' + zh);
   }
 });
+
+test('the game never turns a string into code, so a site with a strict CSP (no unsafe-eval) can run it', async () => {
+  const { readdirSync } = await import('node:fs');
+  for (const f of readdirSync(new URL('../dist/', import.meta.url)).filter(f => f.endsWith('.js'))) {
+    const code = read(f).replace(/^\s*\/\/.*$/gm, '');
+    assert.doesNotMatch(code, /\bnew Function\s*\(|(^|[^.\w])eval\s*\(|setTimeout\(\s*['"`]/, f);
+  }
+  const { default: make } = await import('../dist/screen-classes.js');
+  const classes = make(class {});
+  for (const name of Object.keys(SCREENS.screens)) assert.equal(typeof classes[name], 'function', name);
+});
+
+test('same-origin rankings API, VIPERMIX songs ranked, phone uploads local only, exact leave link', () => {
+  assert.doesNotMatch(read('ranking.js'), /piano-6x1\.pages\.dev/);
+  assert.match(read('ranking.js'), /\/api\/game\/v1\//);
+  assert.equal(V.ranked({ kind: 'recorded' }), true);
+  assert.equal(V.ranked({ kind: 'vipermix' }), true);
+  assert.equal(V.ranked({ kind: 'upload' }), false);
+  assert.doesNotMatch(read('shell.js'), /\/VIPERMIX\/\.test/);
+});

@@ -34,11 +34,19 @@ for (const name of Object.keys(PATCHES)) if (!data.screens[name + '.dc.html']) t
 
 const out = '// The VIPERMIX design screens. Made by scripts/import-design.mjs from design/vipermix-prototype.html; do not edit by hand.\n' +
   'export default ' + JSON.stringify({ screens }) + ';\n';
-// --check: only say whether dist/screens.js is what the prototype, scripts and patches make now.
+// The same screen scripts as code, so the page never turns a string into code (new Function / eval).
+// A site whose Content-Security-Policy has no 'unsafe-eval' (vipermix.cc/game/) can then run the game.
+const classes = '// The screens\' scripts (screens.js) as code. Made by scripts/import-design.mjs; do not edit by hand.\n' +
+  '/* global VM */\nexport default DCLogic => ({\n' +
+  Object.entries(screens).map(([file, d]) => '  ' + JSON.stringify(file) + ': (() => {\n' + d.script.trim() + '\nreturn Component;\n})(),\n').join('') + '});\n';
+const files = { 'dist/screens.js': out, 'dist/screen-classes.js': classes };
+// --check: only say whether dist/screens.js and dist/screen-classes.js are what the prototype, scripts and patches make now.
 if (process.argv.includes('--check')) {
-  const same = existsSync(root + 'dist/screens.js') && readFileSync(root + 'dist/screens.js', 'utf8') === out;
-  if (!same) { console.error('dist/screens.js is out of date: run npm run design'); process.exit(1); }
+  for (const [f, text] of Object.entries(files)) {
+    const same = existsSync(root + f) && readFileSync(root + f, 'utf8') === text;
+    if (!same) { console.error(f + ' is out of date: run npm run design'); process.exit(1); }
+  }
 } else {
-  writeFileSync(root + 'dist/screens.js', out);
-  console.log('screens.js:', Object.keys(screens).length, 'screens');
+  for (const [f, text] of Object.entries(files)) writeFileSync(root + f, text);
+  console.log('screens.js + screen-classes.js:', Object.keys(screens).length, 'screens');
 }

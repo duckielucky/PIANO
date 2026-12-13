@@ -52,6 +52,66 @@ body.playing:not(.paused) #toast{display:none}
 .ask-go{border:0;background:#5e5ce6;color:#fff}
 .ask-row button:focus-visible{outline:2px solid #7d7aff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.layer,.overlay,#toast{transition:none}}
+/* Phones: the frame takes the screen's shape (shell.js fitFrame). The design's full-size boxes (the
+   screen itself, its backdrops) follow the frame instead of keeping the drawn 393×852 / 852×393. */
+.frame.fill>div:first-child,.frame.fill [style*="width: 393px"][style*="height: 852px"],.frame.fill [style*="width: 852px"][style*="height: 393px"]{width:var(--fw)!important;height:var(--fh)!important}
+/* While playing, the page behind the browser's bars has the colour of the game's bottom edge: no seam there. */
+html:has(body.playing),body.playing{background:#100a21}
+
+/* Song cards, covers, username link, and responsive landscape + desktop layouts */
+.vm-song-grid{display:grid;grid-template-columns:1fr;gap:8px}
+.vm-song-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.vm-sheet-title{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.vm-cover{aspect-ratio:1/1;object-fit:cover}
+.vm-setname{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:12px;background:rgba(125,122,255,0.16);border:1px solid rgba(125,122,255,0.42);color:#b4b3ff;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;box-sizing:border-box}
+.vm-setname-sm{height:20px;padding:0 7px;border-radius:10px;font-size:10px}
+.vm-setname:hover{color:#fff;background:rgba(125,122,255,0.28)}
+
+/* Phone landscape wider than 852px: stretch right column to the frame edge */
+.frame.fill .vm-ss-bar,.frame.fill .vm-ss-list,.frame.fill .vm-list-fade,.frame.fill .vm-ss-empty,.frame.fill .vm-lb-bar,.frame.fill .vm-lb-list,.frame.fill .vm-me-bar{width:auto!important;right:32px!important}
+.frame.fill .vm-prep-body{left:50%!important;transform:translateX(-50%)!important;width:min(640px,calc(100% - 88px))!important}
+.frame.fill .vm-sheet,.frame.fill .vm-lb-sheet{height:100%!important}
+.frame.fill .vm-backdrop{width:100%!important;height:100%!important}
+
+/* Desktop wide stage (1440×900 etc.) for SongSelect, Preparing, Leaderboard */
+.frame.desk-wide .vm-screen,.frame.desk-wide .vm-stage,.frame.desk-wide .vm-bg-tint,.frame.desk-wide .vm-backdrop{width:100%!important;height:100%!important}
+.frame.desk-wide .vm-stage svg{width:100%!important;height:100%!important}
+.frame.desk-wide .vm-topbar{left:32px!important;right:32px!important;top:20px!important}
+
+/* Desktop SongSelect */
+.frame.desk-wide .vm-ss-side{left:32px!important;top:88px!important;width:256px!important;gap:10px!important}
+.frame.desk-wide .vm-ss-side h1{font-size:26px!important}
+.frame.desk-wide .vm-ss-side button{padding:12px 14px!important}
+.frame.desk-wide .vm-lb-card{left:32px!important;top:auto!important;bottom:28px!important;width:256px!important;height:52px!important}
+.frame.desk-wide .vm-ss-bar{left:316px!important;right:32px!important;top:88px!important;width:auto!important}
+.frame.desk-wide .vm-ss-bar label{width:240px!important}
+.frame.desk-wide .vm-ss-empty{left:316px!important;right:32px!important;top:152px!important;width:auto!important;height:auto!important;padding:36px 40px!important}
+.frame.desk-wide .vm-ss-list{left:316px!important;right:32px!important;top:148px!important;width:auto!important;bottom:0!important}
+.frame.desk-wide .vm-list-fade{left:316px!important;right:32px!important;width:auto!important}
+.frame.desk-wide .vm-song-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.frame.desk-wide .vm-song-card{min-height:74px!important;padding:12px 14px!important;border-radius:16px!important}
+.frame.desk-wide .vm-song-title{font-size:15px!important}
+.frame.desk-wide .vm-sheet{width:480px!important;height:100%!important;padding:24px 32px 28px 28px!important;gap:14px!important}
+.frame.desk-wide .vm-sheet-cover{width:56px!important;height:56px!important;border-radius:13px!important}
+.frame.desk-wide .vm-sheet-title{font-size:18px!important}
+.frame.desk-wide .vm-sheet button[aria-pressed]{min-height:58px!important;height:auto!important;padding:10px 16px!important}
+
+/* Desktop Preparing */
+.frame.desk-wide .vm-prep-body{left:50%!important;top:50%!important;transform:translate(-50%,-48%)!important;width:min(720px,calc(100% - 96px))!important;gap:14px!important}
+.frame.desk-wide .vm-prep-body h1{font-size:32px!important}
+.frame.desk-wide .vm-prep-wave{height:84px!important}
+
+/* Desktop Leaderboard */
+.frame.desk-wide .vm-lb-side{left:32px!important;top:88px!important;bottom:28px!important;width:256px!important;gap:8px!important}
+.frame.desk-wide .vm-lb-side h1{font-size:26px!important;margin-bottom:8px!important}
+.frame.desk-wide .vm-lb-side button{padding:11px 14px!important;border-radius:15px!important}
+.frame.desk-wide .vm-lb-bar{left:316px!important;right:32px!important;top:88px!important;width:auto!important;height:44px!important}
+.frame.desk-wide .vm-lb-list{left:316px!important;right:32px!important;top:144px!important;bottom:84px!important;width:auto!important;gap:8px!important}
+.frame.desk-wide .vm-lb-list li>div{height:52px!important;border-radius:14px!important;padding-right:10px!important}
+.frame.desk-wide .vm-lb-list li button[aria-label]{height:50px!important}
+.frame.desk-wide .vm-row-cover,.frame.desk-wide .vm-row-bars{width:34px!important;height:34px!important;border-radius:8px!important}
+.frame.desk-wide .vm-me-bar{left:316px!important;right:32px!important;bottom:22px!important;width:auto!important;height:52px!important;padding:0 16px!important}
+.frame.desk-wide .vm-lb-sheet{width:520px!important;height:100%!important;padding:24px 32px 28px 28px!important;gap:12px!important}
 
 /* loading card: the first play of a song downloads it (shell.js showLoading) */
 #loading{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(7,4,15,.55);opacity:0;pointer-events:none;transition:opacity .2s}
