@@ -67,3 +67,5 @@ body.playing:not(.paused) #toast{display:none}
 #loading .ld-x:active{background:rgba(255,255,255,.16)}
 @keyframes ldspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#loading .ld-spin{animation-duration:2.4s}}
+/* phones: upright screens lifted into the empty status-bar band of a browser tab (shell.js topCut) */
+.frame>div:first-child{margin-top:calc(-1 * var(--cut, 0px))}

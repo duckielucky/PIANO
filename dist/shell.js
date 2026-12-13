@@ -2,8 +2,8 @@
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
 import SCREENS from './screens.js?v=f8e7e8893f';
-import * as V from './vm.js?v=b302f1b643';
-import { createGame } from './play.js?v=11321ebfd8';
+import * as V from './vm.js?v=f6ec414a1d';
+import { createGame } from './play.js?v=fab17a54eb';
 import * as SCREEN_LOGIC from './screens-logic.js?v=a609263d43';
 
 const T = V.T;
@@ -151,8 +151,25 @@ const isPortraitScreen = f => { const d = DEFS[f]; return !!(d && d.h > d.w); };
 const wantPortrait = () => V.settings.orient === 'portrait' || (V.settings.orient === 'auto' && window.innerHeight > window.innerWidth * 1.1);
 const DESK = !TOUCH;
 if (DESK) document.body.classList.add('desk');
+// The upright screens are drawn with room for a phone's status bar (their top bar sits 59 points
+// down). In a browser tab Safari's own bar is already above the page, so that room shows as an
+// empty band: on a phone, lift the screen up into it, leaving the real safe area (a home-screen
+// app) plus a little air. The bottom stays where it is (shell.css: --cut).
+const STATUS_ROOM = 59;
+function safeTop() {
+  const p = document.createElement('div');
+  p.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top,0px)';
+  document.body.appendChild(p); const h = p.getBoundingClientRect().height || 0; p.remove(); return h;
+}
+function topCut(d, s) {
+  if (DESK || !(d.h > d.w)) return 0;
+  return Math.max(0, Math.round(STATUS_ROOM - Math.max(14, safeTop() / s + 8)));
+}
 function fitFrame(frame, d) {
   const vw = window.innerWidth, vh = window.innerHeight, reserve = DESK && vh > 640 ? 64 : 0;
+  const cut = topCut(d, Math.min(vw / d.w, vh / d.h));
+  frame.style.setProperty('--cut', cut + 'px');
+  d = cut ? { w: d.w, h: d.h - cut } : d;
   let s = Math.min(vw / d.w, (vh - reserve) / d.h);
   if (DESK) s = Math.min(s, d.w >= 1400 ? 1 : 1.15);
   const windowed = d.w * s < vw - 2 || d.h * s < vh - 2;
@@ -276,11 +293,22 @@ function finished(res, port) {
   VM.lastResult = res;
   (shareModule || (shareModule = import('./share.js?v=e615de219f'))).then(m => m.prepare(res)).catch(() => {});
   if (res.ranked) sendPlay(res, song, inst);
+  syncHint(res);
+}
+// Taps that stay well behind the notes usually mean the sound comes late (Bluetooth headphones add
+// 150-250 ms that a browser can't see). The game already follows the taps; point to the sync test
+// once per visit, so the notes can meet the music too.
+let syncHinted = false;
+function syncHint(res) {
+  if (syncHinted || Math.abs(res.tapShift || 0) < 0.1) return;
+  syncHinted = true;
+  later(() => say(T('音乐和音符对不上？戴蓝牙耳机时，到「设置 → 声音延迟」做一次同步测试'), 6000), 1200);
 }
 function failed(res, port) {
   const song = V.song(res.id);
   V.setSetting('tapShift', res.tapShift || 0);
   show(port ? 'PortraitResultsFailed.dc.html' : 'ResultsFailed.dc.html', { result: res }, { exact: true });
+  syncHint(res);
   if (V.ranked(song) && V.me().name) V.submit(Object.assign({}, res, { rank: '' }), song).catch(() => {});
 }
 async function sendPlay(res, song, inst) {

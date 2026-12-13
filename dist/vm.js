@@ -6,7 +6,7 @@ import { SONG_LIMIT, SONG_FADE, limitChart, syncStep } from './engine.js?v=1d610
 import { makeAudioChart, beatMap } from './beat-analysis.js?v=95db1b40a0';
 import { Soundtrack } from './audio.js?v=10a134baf2';
 import * as R from './ranking.js?v=5b50f8513d';
-import EN from './en.js?v=d2c2d8e330';
+import EN from './en.js?v=affe40ae9b';
 
 const store = {
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch { return fallback; } },
