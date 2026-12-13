@@ -6,9 +6,9 @@ import { CLASSICS, makeScoreChart } from './classics.js?v=6d7710a974';
 import { SONG_LIMIT, SONG_FADE, limitChart, syncStep } from './engine.js?v=485a892415';
 import { makeAudioChart, beatMap } from './beat-analysis.js?v=95db1b40a0';
 import { Soundtrack } from './audio.js?v=10a134baf2';
-import * as R from './ranking.js?v=95c339f9be';
-import EN from './en.js?v=6da95e2254';
-import { loadMemberSongs, loadChart } from './member-songs.js?v=66180dbedc';
+import * as R from './ranking.js?v=d0869d52e0';
+import EN from './en.js?v=fa0763635a';
+import { loadMemberSongs, loadChart } from './member-songs.js?v=23584bebd7';
 
 const store = {
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch { return fallback; } },
@@ -66,7 +66,7 @@ export const BUILTIN = [...RECORDED, ...SYNTH, ...CLASSICAL];
 
 export const titleOf = s => (s ? (s.kind === 'classical' ? (lang === 'zh' ? s.titleZh + ' · 贝多芬' : s.title + T(' · 贝多芬')) : s.kind === 'synth' ? T(s.title) : s.title) : '');
 export const levelsOf = s => (s && s.kind === 'classical' ? ['challenge'] : LEVELS);
-export const ranked = s => !!s && s.kind !== 'upload' && s.kind !== 'vipermix';   // your own songs keep a best score on this device only
+export const ranked = s => !!s && s.kind !== 'upload';   // built-in and VIPERMIX songs rank online; phone uploads stay local
 
 // Your own songs ("我的歌"): picked from the phone, analysed once, kept on this device (IndexedDB).
 let mine = [];
@@ -91,7 +91,7 @@ export async function loadMine() {
 // (/api/game/songs, with their login). Anywhere else the API isn't there and this list stays empty.
 export const ON_SITE = !!globalThis.location && location.pathname.startsWith('/game');
 let site = [];
-const asSite = (t, i) => ({ ...t, id: t.id, kind: 'vipermix', bpm: t.bpm || 0, duration: t.duration || SONG_LIMIT, key: null, bars: [14, 20, 16, 24, 12], tone: i % 4 });
+const asSite = (t, i) => ({ ...t, id: t.id, kind: 'vipermix', cover: t.cover || null, chartReady: t.chartReady !== false, bpm: t.bpm || 0, duration: t.duration || SONG_LIMIT, key: null, bars: [14, 20, 16, 24, 12], tone: i % 4 });
 export async function loadSite() {
   if (!ON_SITE) return site;
   try { site = (await loadMemberSongs()).map(asSite); } catch { site = []; }
@@ -102,6 +102,7 @@ export const siteSongs = () => site;
 export async function siteChart(s, onWait) {
   if (s.analysis) return s;
   await loadChart(s, { onWait });
+  s.chartReady = true;
   s.bpm = Math.round(s.analysis.bpm || s.bpm || 0);
   s.key = s.analysis.key && s.analysis.key.fit >= 0.6 ? s.analysis.key : null;
   s.bars = barsOf(s.analysis.waveform);
@@ -212,9 +213,14 @@ export const setLast = (id, diff) => store.set('vm2-last', { id, diff });
 
 // ---------------------------------------------------------------- rankings (season 2: the design's scoring)
 export const SEASON = 2;
-export const me = () => R.player();
+export async function loadMe() {
+  if (!ON_SITE) return R.me();
+  return R.fetchMe();
+}
+export const me = () => R.me();
+export const isLoggedIn = () => !!R.me().loggedIn;
 export const myWho = () => R.myWhoNow();
-export const setName = name => R.setName(name);
+export const startRound = (s, diff) => (isLoggedIn() && ranked(s) ? R.startRound(s.id, ENGINE[diff]).catch(() => null) : Promise.resolve(null));
 const cache = new Map();
 let onData = () => {};
 export const onDataChange = fn => { onData = fn; };
@@ -231,11 +237,10 @@ export const failed = key => !!(cache.get(key) || {}).failed;
 export const forget = prefix => { for (const k of cache.keys()) if (k.startsWith(prefix)) cache.delete(k); };
 export const board = (id, diff, season = SEASON) => cached(`board|${id}|${diff}|${season}`, () => R.board(id, ENGINE[diff], season));
 export const songsBoard = (period, season = SEASON) => cached(`songs|${period}|${season}`, () => R.songs(period, season));
-export const playersBoard = (period, diff, season = SEASON) => cached(`players|${period}|${diff || ''}|${season}`, () => R.players(period, diff ? ENGINE[diff] : '', season));
+export const playersBoard = (period, diff, season = SEASON, songsFilter = 'all') => cached(`players|${period}|${diff || ''}|${season}|${songsFilter}`, () => R.players(period, diff ? ENGINE[diff] : '', season, songsFilter));
 export const profile = (who, season = SEASON) => cached(`profile|${who}|${season}`, () => R.profile(who, season));
-export async function submit(res, s) {
-  const p = R.player();
-  const out = await R.submitPlay({ player: p, song: s.id, difficulty: ENGINE[res.diff], score: res.score, notes: res.notes, bpm: s.bpm, accuracy: res.accuracy,
+export async function submit(res, s, ticket) {
+  const out = await R.submitPlay({ ticket, song: s.id, difficulty: ENGINE[res.diff], score: res.score, notes: res.notes, bpm: s.bpm, accuracy: res.accuracy,
     combo: res.maxCombo, grade: res.rank || '', complete: res.complete, season: SEASON });
   forget('board|' + s.id); forget('songs|'); forget('players|'); forget('profile|');
   return out;

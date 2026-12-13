@@ -25,20 +25,24 @@ test('no songs for guests, a switched-off library, or a site without the API', a
 });
 
 test('a member song plays its first minutes only and keeps its own best score', () => {
-  const track = memberTrack(song(7, { audio_range: null, bpm: null }));
+  const track = memberTrack(song(7, { audio_range: null, bpm: null, cover: null, chart_ready: false }));
   assert.equal(track.id, 'vmx-7'); assert.equal(track.recorded, true); assert.equal(track.member, true);
   assert.equal(track.range, null); assert.equal(track.bpm, null); assert.equal(track.analysis, null);
-  assert.equal(memberTrack(song(8)).range, 'bytes=0-999');
-  assert.equal(memberTrack(song(8)).bpm, 128);
+  assert.equal(track.cover, null); assert.equal(track.chartReady, false);
+  const withCover = memberTrack(song(8, { cover: '/static/uploads/covers/c.jpg', chart_ready: true }));
+  assert.equal(withCover.range, 'bytes=0-999');
+  assert.equal(withCover.bpm, 128);
+  assert.equal(withCover.cover, '/static/uploads/covers/c.jpg');
+  assert.equal(withCover.chartReady, true);
 });
 
 test('the chart waits while the server analyses, then loads', async () => {
   const analysis = { version: 4, bpm: 128, beats: [.5, 1], events: [], waveform: [], duration: 180 };
   const replies = [reply(202, { status: 'analysing', retry_after: 3 }), reply(202, {}), reply(200, { analysis })];
   let waits = 0, slept = [];
-  const item = memberTrack(song(9));
+  const item = memberTrack(song(9, { chart_ready: false }));
   const got = await loadChart(item, { fetcher: async () => replies.shift(), onWait: () => waits++, sleep: async ms => slept.push(ms) });
-  assert.equal(got, analysis); assert.equal(item.analysis, analysis); assert.equal(item.bpm, 128);
+  assert.equal(got, analysis); assert.equal(item.analysis, analysis); assert.equal(item.bpm, 128); assert.equal(item.chartReady, true);
   assert.equal(waits, 2); assert.deepEqual(slept, [3000, 3000]);
 });
 

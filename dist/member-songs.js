@@ -29,7 +29,9 @@ export async function loadMemberSongs(fetcher = globalThis.fetch) {
 export function memberTrack(song) {
   return {
     id: 'vmx-' + song.id, songId: song.id, title: song.title, artist: song.artist || '',
-    duration: song.duration, bpm: song.bpm ? Math.round(song.bpm) : null,
+    cover: song.cover || null, chartReady: song.chart_ready !== false,
+    duration: song.duration, playSeconds: song.play_seconds || null,
+    bpm: song.bpm ? Math.round(song.bpm) : null,
     url: song.audio, range: song.audio_range || null, chartUrl: song.chart,
     analysis: null, buffer: null, recorded: true, member: true,
   };
@@ -55,6 +57,7 @@ export async function loadChart(item, { fetcher = globalThis.fetch, onWait = () 
     const data = await response.json();
     if (!data?.analysis?.beats) throw new Error('chartUnavailable');
     item.analysis = data.analysis;
+    item.chartReady = true;
     item.bpm = data.analysis.bpm ?? item.bpm;
     return item.analysis;
   }

@@ -93,3 +93,12 @@ test('the game never turns a string into code, so a site with a strict CSP (no u
   const classes = make(class {});
   for (const name of Object.keys(SCREENS.screens)) assert.equal(typeof classes[name], 'function', name);
 });
+
+test('same-origin rankings API, VIPERMIX songs ranked, phone uploads local only, exact leave link', () => {
+  assert.doesNotMatch(read('ranking.js'), /piano-6x1\.pages\.dev/);
+  assert.match(read('ranking.js'), /\/api\/game\/v1\//);
+  assert.equal(V.ranked({ kind: 'recorded' }), true);
+  assert.equal(V.ranked({ kind: 'vipermix' }), true);
+  assert.equal(V.ranked({ kind: 'upload' }), false);
+  assert.doesNotMatch(read('shell.js'), /\/VIPERMIX\/\.test/);
+});

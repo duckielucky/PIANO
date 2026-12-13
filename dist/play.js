@@ -627,6 +627,22 @@ export function createGame(env) {
     var g = c.createLinearGradient(x, 0, x + w, 0); if (e < 25) { g.addColorStop(0, '#ff375f'); g.addColorStop(1, '#ff8aa0'); } else { g.addColorStop(0, '#5e5ce6'); g.addColorStop(1, '#5e5ce6'); }
     rr(c, x, y, fw, h, h / 2); c.fillStyle = g; c.fill();
   }
+  function clipText(c, s, maxW){
+    s = String(s || '');
+    if (maxW <= 0 || c.measureText(s).width <= maxW) return s;
+    var ell = '…', ew = c.measureText(ell).width, lo = 0, hi = s.length;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (c.measureText(s.slice(0, mid)).width + ew <= maxW) lo = mid; else hi = mid - 1; }
+    return s.slice(0, lo).trimEnd() + ell;
+  }
+  function wrapTwoLines(c, s, maxW){
+    s = String(s || '');
+    if (maxW <= 0 || c.measureText(s).width <= maxW) return [s];
+    var lo = 1, hi = s.length;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (c.measureText(s.slice(0, mid)).width <= maxW) lo = mid; else hi = mid - 1; }
+    var cut = lo, sp = s.lastIndexOf(' ', cut);
+    if (sp > cut * 0.45) cut = sp;
+    return [s.slice(0, cut).trimEnd(), clipText(c, s.slice(cut).trimStart(), maxW)];
+  }
   function drawCheer(c, x, y, size, align){
     if (!cheer) return; var age = (performance.now() - cheer.at) / 1000; if (age > 1.4) { cheer = null; return; }
     var al = age < 1.0 ? 1 : 1 - (age - 1.0) / 0.4, sz = REDUCED ? 1 : age < 0.12 ? 0.8 + 0.26 * (age / 0.12) : age < 0.24 ? 1.06 - 0.06 * ((age - 0.12) / 0.12) : 1;
@@ -664,8 +680,19 @@ export function createGame(env) {
       txt(c, D.lose ? T('能量') : T('无失败模式'), m, y0 + 98 * u, '500 ' + Math.round(11 * u) + 'px ' + F_UI, '#86868b');
       txt(c, (D.lose ? Math.round(st.energy) : 100) + '%', m + bw, y0 + 98 * u, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#f5f5f7', 'right');
       energyBar(c, m, y0 + 106 * u, bw, 8 * u);
-      txt(c, cfg.song, m, h - 34 * u, '700 ' + Math.round(13 * u) + 'px ' + F_UI, '#f5f5f7');
-      txt(c, cfg.bpm + ' BPM · ' + mmss(t) + ' / ' + mmss(songLen), m, h - 18 * u, '500 ' + Math.round(10 * u) + 'px ' + F_MONO, '#a1a1a6');
+      var maxTitleW = Math.max(60 * u, padX(0) - m - 16 * u);
+      var titleFont = '700 ' + Math.round(13 * u) + 'px ' + F_UI;
+      c.font = titleFont;
+      var tLines = wrapTwoLines(c, cfg.song, maxTitleW);
+      if (tLines.length > 1) {
+        txt(c, tLines[0], m, h - 50 * u, titleFont, '#f5f5f7');
+        txt(c, tLines[1], m, h - 34 * u, titleFont, '#f5f5f7');
+      } else {
+        txt(c, tLines[0], m, h - 34 * u, titleFont, '#f5f5f7');
+      }
+      var metaFont = '500 ' + Math.round(10 * u) + 'px ' + F_MONO;
+      c.font = metaFont;
+      txt(c, clipText(c, cfg.bpm + ' BPM · ' + mmss(t) + ' / ' + mmss(songLen), maxTitleW), m, h - 18 * u, metaFont, '#a1a1a6');
       var rx = L.hr;
       c.font = '500 ' + Math.round(11 * u) + 'px ' + F_MONO; var bpmw = c.measureText(cfg.bpm + ' BPM').width;
       txt(c, cfg.bpm + ' BPM', rx, y0, c.font, '#a1a1a6', 'right');
@@ -704,8 +731,12 @@ export function createGame(env) {
       txt(c, etxt, w - m, ey + 4 * u, c.font, '#a1a1a6', 'right');
       energyBar(c, m + dlw, ey - 3 * u, w - 2 * m - dlw - ew, 6 * u);
       var by = L.padTop + L.padH + 26 * u;
-      txt(c, cfg.song, m, by, '700 ' + Math.round(12 * u) + 'px ' + F_UI, '#f5f5f7');
-      txt(c, mmss(t) + ' / ' + mmss(songLen), w - m, by, '500 ' + Math.round(11 * u) + 'px ' + F_MONO, '#a1a1a6', 'right');
+      var timeStr = mmss(t) + ' / ' + mmss(songLen), timeFont = '500 ' + Math.round(11 * u) + 'px ' + F_MONO;
+      c.font = timeFont; var timeW = c.measureText(timeStr).width;
+      var pTitleFont = '700 ' + Math.round(12 * u) + 'px ' + F_UI;
+      c.font = pTitleFont;
+      txt(c, clipText(c, cfg.song, Math.max(60 * u, w - 2 * m - timeW - 10 * u)), m, by, pTitleFont, '#f5f5f7');
+      txt(c, timeStr, w - m, by, timeFont, '#a1a1a6', 'right');
       c.fillStyle = 'rgba(255,255,255,0.08)'; rr(c, m, by + 10 * u, w - 2 * m, 3 * u, 1.5 * u); c.fill();
       var pg2 = c.createLinearGradient(m, 0, w - m, 0); pg2.addColorStop(0, '#5e5ce6'); pg2.addColorStop(1, '#5e5ce6'); c.fillStyle = pg2; rr(c, m, by + 10 * u, Math.max(3 * u, (w - 2 * m) * progress), 3 * u, 1.5 * u); c.fill();
     }

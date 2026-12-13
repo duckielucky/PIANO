@@ -1,10 +1,10 @@
 // VIPERMIX: the design prototype's screens (screens.js) as the game's pages. This file mounts a screen,
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
-import SCREENS from './screens.js?v=13024a8733';
-import * as V from './vm.js?v=8d49ffc4f5';
-import { createGame } from './play.js?v=66bd329b7b';
-import * as SCREEN_LOGIC from './screens-logic.js?v=234ba5fe4b';
+import SCREENS from './screens.js?v=11049865ef';
+import * as V from './vm.js?v=e260606ce3';
+import { createGame } from './play.js?v=8eac7d7523';
+import * as SCREEN_LOGIC from './screens-logic.js?v=52dd105bd0';
 import screenClasses from './screen-classes.js?v=110509afd7';
 
 const T = V.T;
@@ -123,7 +123,8 @@ function decorate(host) {
     b.onclick = e => { e.preventDefault(); if (!on) { V.setLang(k === 'EN' ? 'en' : 'zh'); redrawAll(); } };
   });
   host.querySelectorAll('a[href="#"]').forEach(a => {
-    if (!/VIPERMIX/.test(a.textContent)) return;
+    const label = a.textContent.trim();
+    if (label !== '返回 VIPERMIX' && label !== 'Back to VIPERMIX') return;
     // Served by vipermix.cc at /game/: 返回 VIPERMIX goes back to the page the player came from on the same site.
     if (V.ON_SITE) { a.href = '/'; a.dataset.action = 'leave'; } else a.href = 'https://vipermix.cc';
   });
@@ -164,31 +165,45 @@ function mapOrient(name, props) {
 const stem = f => f.replace(/\.dc\.html$/, '');
 const isPortraitScreen = f => { const d = DEFS[f]; return !!(d && d.h > d.w); };
 const wantPortrait = () => V.settings.orient === 'portrait' || (V.settings.orient === 'auto' && window.innerHeight > window.innerWidth * 1.1);
-const DESK = !TOUCH;
-if (DESK) document.body.classList.add('desk');
-function fitFrame(frame, d) {
-  const vw = window.innerWidth, vh = window.innerHeight, reserve = DESK && vh > 640 ? 64 : 0;
+const isTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+const WIDE_SCREENS = new Set(['SongSelect.dc.html', 'Preparing.dc.html', 'Leaderboard.dc.html']);
+if (!isTouch()) document.body.classList.add('desk');
+function fitFrame(frame, d, name) {
+  const touch = isTouch(), desk = !touch;
+  document.body.classList.toggle('desk', desk);
+  const vw = window.innerWidth, vh = window.innerHeight, reserve = desk && vh > 640 ? 64 : 0;
   // Phones fill the whole screen, whatever its shape: the design (drawn at one size, e.g. 393×852)
   // is scaled until all of it fits, then its frame grows to the screen's own shape. Every button
   // stays on screen; the background, and whatever the design pins to both sides, reach the edges.
-  if (!DESK) {
+  if (!desk) {
     const s = Math.min(vw / d.w, vh / d.h);
     frame.style.width = vw / s + 'px'; frame.style.height = vh / s + 'px';
     frame.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
     frame.style.borderRadius = '0px';
     frame.style.setProperty('--fw', vw / s + 'px'); frame.style.setProperty('--fh', vh / s + 'px');
-    frame.classList.add('fill'); frame.classList.remove('windowed');
+    frame.classList.add('fill'); frame.classList.remove('windowed', 'desk-wide');
     document.body.classList.remove('roomy');
     return;
   }
   frame.classList.remove('fill');
+  if (name && WIDE_SCREENS.has(name) && vw >= 960 && vh >= 560) {
+    const w = Math.min(1320, vw - 48), h = Math.min(780, vh - reserve - 24);
+    frame.style.width = w + 'px'; frame.style.height = h + 'px';
+    frame.style.transform = 'translate(-50%,' + (reserve ? 'calc(-50% - ' + Math.round(reserve / 2) + 'px)' : '-50%') + ')';
+    frame.style.borderRadius = '20px';
+    frame.style.setProperty('--fw', w + 'px'); frame.style.setProperty('--fh', h + 'px');
+    frame.classList.add('desk-wide', 'windowed');
+    document.body.classList.toggle('roomy', reserve > 0);
+    return;
+  }
+  frame.classList.remove('desk-wide');
   let s = Math.min(vw / d.w, (vh - reserve) / d.h);
-  if (DESK) s = Math.min(s, d.w >= 1400 ? 1 : 1.15);
+  if (desk) s = Math.min(s, d.w >= 1400 ? 1 : 1.15);
   const windowed = d.w * s < vw - 2 || d.h * s < vh - 2;
   frame.style.width = d.w + 'px'; frame.style.height = d.h + 'px';
   frame.style.transform = 'translate(-50%,' + (reserve ? 'calc(-50% - ' + Math.round(reserve / 2) + 'px)' : '-50%') + ') scale(' + s + ')';
   frame.style.borderRadius = (windowed ? (d.w <= 400 ? 40 : d.w <= 900 ? 24 : 16) : 0) + 'px';
-  frame.classList.toggle('windowed', windowed && DESK);
+  frame.classList.toggle('windowed', windowed && desk);
   document.body.classList.toggle('roomy', reserve > 0);
 }
 function drawBg() {
@@ -222,10 +237,10 @@ function show(name, props, opts) {
   const layer = document.createElement('div'); layer.className = 'layer enter';
   const frame = document.createElement('div'); frame.className = 'frame';
   layer.appendChild(frame); rootEl.appendChild(layer);
-  layer._frame = frame; layer._def = DEFS[name];
+  layer._frame = frame; layer._def = DEFS[name]; layer._name = name;
   cur = name;
   curInst = mount(name, props || {}, frame); layer._inst = curInst;
-  fitFrame(frame, DEFS[name]);
+  fitFrame(frame, DEFS[name], name);
   swapLayer(layer);
   document.title = T(DEFS[name].title.replace(/（.*$/, '')) + ' · VIPERMIX';
   if (!opts.fromBack) { navStack.push({ name, props: props || null }); if (navStack.length > 40) navStack.shift(); }
@@ -242,13 +257,14 @@ function redrawAll() {
 V.onDataChange(() => { if (!Game.active || Game.paused) redrawAll(); });
 
 // ---------------------------------------------------------------- playing a song
-let starting = 0;
+let starting = 0, roundTicket = null;
 async function startGame(s, portrait) {
   const song = V.song(s.song);
   if (!song) { say(T('找不到这首歌')); return; }
   const diff = V.levelsOf(song).includes(s.diff) ? s.diff : V.levelsOf(song)[0];
   const target = s.targetName ? { name: s.targetName, score: +s.targetScore || 0 } : null;
   const go = ++starting;
+  roundTicket = null;
   Game.unlock(); V.audio.unlock().catch(() => {});
   timers.forEach(clearTimeout); timers = [];
   V.audio.stopPreview();
@@ -261,6 +277,7 @@ async function startGame(s, portrait) {
   }
   if (go !== starting) return;
   V.setLast(song.id, diff);
+  roundTicket = V.startRound(song, diff);
   const cfg = { id: song.id, song: V.titleOf(song), bpm: song.bpm, diff, target, real, kind: song.kind };
   cur = 'PLAY';
   document.body.classList.add('playing');
@@ -269,43 +286,35 @@ async function startGame(s, portrait) {
 }
 const gamePortraitFor = from => V.settings.orient === 'portrait' || (V.settings.orient !== 'landscape' && (window.innerHeight > window.innerWidth * 1.1 || isPortraitScreen(from)));
 let pauseDiff = null, previewId = null, shareModule = null;
-// A finished game: best score on this device, then the online ranking (a name is asked for once).
+// A finished game: best score on this device, then the online ranking (logged-in members only).
 function finished(res, port) {
   const song = V.song(res.id);
+  const ticketP = roundTicket; roundTicket = null;
   res.newBest = V.saveBest(res.id, res.diff, res) && !res.target;
-  res.rankInfo = null; res.ranked = V.ranked(song);
+  res.rankInfo = null; res.ranked = V.ranked(song); res.loggedIn = V.isLoggedIn();
   V.setSetting('tapShift', res.tapShift || 0);
   const inst = show(port ? 'PortraitResults.dc.html' : 'Results.dc.html', { result: res }, { exact: true });
   VM.lastResult = res;
   (shareModule || (shareModule = import('./share.js?v=da85586066'))).then(m => m.prepare(res)).catch(() => {});
-  if (res.ranked) sendPlay(res, song, inst);
+  if (res.ranked && res.loggedIn) sendPlay(res, song, inst, ticketP);
 }
 function failed(res, port) {
   const song = V.song(res.id);
+  const ticketP = roundTicket; roundTicket = null;
   V.setSetting('tapShift', res.tapShift || 0);
   show(port ? 'PortraitResultsFailed.dc.html' : 'ResultsFailed.dc.html', { result: res }, { exact: true });
-  if (V.ranked(song) && V.me().name) V.submit(Object.assign({}, res, { rank: '' }), song).catch(() => {});
+  if (V.ranked(song) && V.isLoggedIn() && ticketP) {
+    ticketP.then(r => r && r.ticket && V.submit(Object.assign({}, res, { rank: '' }), song, r.ticket)).catch(() => {});
+  }
 }
-async function sendPlay(res, song, inst) {
-  if (!V.me().name) { const name = await askName(); if (!name) { res.rankInfo = { offline: true, noName: true }; inst && inst._render(); return; } }
+async function sendPlay(res, song, inst, ticketP) {
   res.rankInfo = { pending: true }; inst && inst._render();
-  try { res.rankInfo = await V.submit(res, song); }
-  catch { res.rankInfo = { offline: true }; }
+  try {
+    const round = ticketP ? await ticketP : null;
+    if (!round || !round.ticket) { res.rankInfo = { offline: true }; }
+    else { res.rankInfo = await V.submit(res, song, round.ticket); }
+  } catch { res.rankInfo = { offline: true }; }
   if (inst && inst._render) inst._render();
-}
-// The one thing the design has no screen for: the name you go by on the boards. Asked once.
-function askName() {
-  return new Promise(resolve => {
-    const box = document.createElement('div'); box.className = 'ask';
-    box.innerHTML = `<form class="ask-card" role="dialog" aria-modal="true" aria-labelledby="askTitle"><h2 id="askTitle">${T('给自己起个名字')}</h2>
-      <p>${T('排行榜上显示这个名字，之后可以改。')}</p><input id="askNameInput" maxlength="20" autocomplete="nickname" placeholder="${T('比如 kira.beats')}" required>
-      <div class="ask-row"><button type="button" class="ask-skip">${T('先不上榜')}</button><button type="submit" class="ask-go">${T('上榜')}</button></div></form>`;
-    document.body.appendChild(box);
-    const input = box.querySelector('input'); setTimeout(() => input.focus(), 50);
-    const done = v => { box.remove(); resolve(v); };
-    box.querySelector('.ask-skip').onclick = () => done('');
-    box.querySelector('form').onsubmit = e => { e.preventDefault(); const p = V.setName(input.value); if (p.name) done(p.name); else input.focus(); };
-  });
 }
 
 // ---------------------------------------------------------------- the game (play.js)
@@ -364,7 +373,7 @@ rootEl.addEventListener('click', e => {
   const a = e.target.closest('a[href]');
   if (!a || !rootEl.contains(a)) return;
   const h = a.getAttribute('href') || '';
-  if (/^https?:/.test(h)) { e.preventDefault(); window.open(h, '_blank', 'noopener'); return; }
+  if (/^https?:/.test(h) || (a.getAttribute('target') === '_blank' && h && h !== '#')) { e.preventDefault(); window.open(h, '_blank', 'noopener'); return; }
   e.preventDefault();
   if (a.dataset.action) { const fn = VM.actions[a.dataset.action]; if (fn) fn(a.dataset, a); return; }
   if (!/\.dc\.html$/.test(h)) return;
@@ -397,7 +406,7 @@ window.addEventListener('resize', () => {
     const want = wantPortrait(), is = isPortraitScreen(cur), twin = want && !is ? P_MAP[cur] : !want && is ? L_MAP[cur] : null;
     if (twin && DEFS[twin]) { const keep = curLayer && curLayer._inst ? curLayer._inst.props : null; show(twin, keep, { exact: true, fromBack: true }); return; }
   }
-  if (curLayer && curLayer._frame) fitFrame(curLayer._frame, curLayer._def);
+  if (curLayer && curLayer._frame) fitFrame(curLayer._frame, curLayer._def, curLayer._name);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (Game.active) Game.pause(); V.audio.stopPreview(); } });
 
@@ -494,6 +503,7 @@ keysHint();
 // ---------------------------------------------------------------- boot
 V.loadMine().then(() => redrawAll());
 V.loadSite().then(list => { if (list.length) redrawAll(); });
+V.loadMe().then(() => redrawAll());
 let startScreen = location.hash ? location.hash.slice(1) + '.dc.html' : 'Main.dc.html';
 if (!DEFS[startScreen] || startScreen === 'play.dc.html' || PLAY[startScreen]) startScreen = 'Main.dc.html';
 try { history.replaceState({ s: stem(startScreen) }, '', here('#' + stem(startScreen))); } catch {}
