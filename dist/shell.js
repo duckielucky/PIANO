@@ -2,8 +2,8 @@
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
 import SCREENS from './screens.js?v=11049865ef';
-import * as V from './vm.js?v=0fb2bdd2ef';
-import { createGame } from './play.js?v=d0f8528894';
+import * as V from './vm.js?v=6c65d159b0';
+import { createGame } from './play.js?v=ddeecb7433';
 import * as SCREEN_LOGIC from './screens-logic.js?v=dade1350cb';
 import screenClasses from './screen-classes.js?v=110509afd7';
 
@@ -128,6 +128,7 @@ function decorate(host) {
     // Served by vipermix.cc at /game/: 返回 VIPERMIX goes back to the page the player came from on the same site.
     if (V.ON_SITE) { a.href = '/'; a.dataset.action = 'leave'; } else a.href = 'https://vipermix.cc';
   });
+  centreFixed(host);
 }
 // Back to the site: the page the player came from (same site), or its home page when /game/ was opened directly.
 function leaveGame() {
@@ -168,6 +169,38 @@ const wantPortrait = () => V.settings.orient === 'portrait' || (V.settings.orien
 const isTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 const WIDE_SCREENS = new Set(['SongSelect.dc.html', 'Preparing.dc.html', 'Leaderboard.dc.html']);
 if (!isTouch()) document.body.classList.add('desk');
+// The upright screens are drawn with room for a phone's status bar (their top bar sits 59 points
+// down). In a browser tab Safari's own bar is already above the page, so that room shows as an
+// empty band: lift the screen up into it, leaving the real safe area (a home-screen app, a notch
+// in landscape) plus a little air. The bottom stays where it is.
+const STATUS_ROOM = 59;
+function safeTop() {
+  const p = document.createElement('div');
+  p.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top,0px)';
+  document.body.appendChild(p); const h = p.getBoundingClientRect().height || 0; p.remove(); return h;
+}
+function topCut(d, s) {
+  if (!(d.h > d.w)) return 0;
+  return Math.max(0, Math.round(STATUS_ROOM - Math.max(14, safeTop() / s + 8)));
+}
+// A phone's frame is wider than the design when the screen is (fitFrame, phones): whatever the design
+// stretches between both sides follows, but a piece drawn at a fixed size from the left edge (the road
+// on the home screen, the rings behind the grade) would stay put and look off-centre. Move those over
+// by half the extra width. Runs again after every redraw (decorate) and every resize.
+function centreFixed(frame) {
+  const root = frame && frame.firstElementChild; if (!root) return;
+  const dw = +frame.dataset.dw, fw = parseFloat(frame.style.getPropertyValue('--fw')) || 0;
+  const dx = dw && fw > dw + 1 ? (fw - dw) / 2 : 0;
+  for (const el of root.children) {
+    const st = el.style;
+    if (!dx) { if (el.dataset.centred) { st.translate = ''; delete el.dataset.centred; } continue; }
+    if (st.right !== '' || !/px$/.test(st.left)) continue;
+    const w = parseFloat(st.width || el.getAttribute('width') || ''); if (!(w > 0)) continue;
+    // A width the stylesheet already stretched (the full-screen backdrops) is not a fixed piece.
+    if (Math.abs(parseFloat(getComputedStyle(el).width) - w) > 1.5) continue;
+    st.translate = dx.toFixed(2) + 'px 0'; el.dataset.centred = '1';
+  }
+}
 function fitFrame(frame, d, name) {
   const touch = isTouch(), desk = !touch;
   document.body.classList.toggle('desk', desk);
@@ -176,15 +209,19 @@ function fitFrame(frame, d, name) {
   // is scaled until all of it fits, then its frame grows to the screen's own shape. Every button
   // stays on screen; the background, and whatever the design pins to both sides, reach the edges.
   if (!desk) {
-    const s = Math.min(vw / d.w, vh / d.h);
-    frame.style.width = vw / s + 'px'; frame.style.height = vh / s + 'px';
-    frame.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+    const s = Math.min(vw / d.w, vh / d.h), cut = topCut(d, s), fh = vh / s + cut;
+    frame.style.width = vw / s + 'px'; frame.style.height = fh + 'px';
+    frame.style.transform = 'translate(-50%,calc(-50% - ' + (cut * s / 2).toFixed(2) + 'px)) scale(' + s + ')';
     frame.style.borderRadius = '0px';
-    frame.style.setProperty('--fw', vw / s + 'px'); frame.style.setProperty('--fh', vh / s + 'px');
+    frame.style.setProperty('--fw', vw / s + 'px'); frame.style.setProperty('--fh', fh + 'px');
+    frame.dataset.dw = d.w;
     frame.classList.add('fill'); frame.classList.remove('windowed', 'desk-wide');
     document.body.classList.remove('roomy');
+    centreFixed(frame);
     return;
   }
+  delete frame.dataset.dw;
+  centreFixed(frame);
   frame.classList.remove('fill');
   if (name && WIDE_SCREENS.has(name) && vw >= 960 && vh >= 560) {
     const w = Math.min(1320, vw - 48), h = Math.min(780, vh - reserve - 24);
@@ -321,14 +358,25 @@ function finished(res, port) {
   V.setSetting('tapShift', res.tapShift || 0);
   const inst = show(port ? 'PortraitResults.dc.html' : 'Results.dc.html', { result: res }, { exact: true });
   VM.lastResult = res;
+  syncHint(res);
   (shareModule || (shareModule = import('./share.js?v=da85586066'))).then(m => m.prepare(res)).catch(() => {});
   if (res.ranked && res.loggedIn) sendPlay(res, song, inst, ticketP);
+}
+// Taps that stay well behind the notes usually mean the sound comes late (Bluetooth headphones add
+// 150-250 ms that a browser can't see). The game already follows the taps; point to the sync test
+// once per visit, so the notes can meet the music too.
+let syncHinted = false;
+function syncHint(res) {
+  if (syncHinted || Math.abs(res.tapShift || 0) < 0.1) return;
+  syncHinted = true;
+  later(() => say(T('音乐和音符对不上？戴蓝牙耳机时，到「设置 → 声音延迟」做一次同步测试'), 6000), 1200);
 }
 function failed(res, port) {
   const song = V.song(res.id);
   const ticketP = roundTicket; roundTicket = null;
   V.setSetting('tapShift', res.tapShift || 0);
   show(port ? 'PortraitResultsFailed.dc.html' : 'ResultsFailed.dc.html', { result: res }, { exact: true });
+  syncHint(res);
   if (V.ranked(song) && V.isLoggedIn() && ticketP) {
     ticketP.then(r => r && r.ticket && V.submit(Object.assign({}, res, { rank: '' }), song, r.ticket)).catch(() => {});
   }
