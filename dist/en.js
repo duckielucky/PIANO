@@ -395,4 +395,7 @@ export default {
   "查看这首歌的排行榜": "View this song's rankings",
   "通常几秒钟 · 准备好会自动进入 02 难度 · 之后再玩秒开": "Usually a few seconds · moves on to 02 Difficulty when ready · instant next time",
   "第一次玩这首歌，要先根据音乐生成音符，通常几秒钟。准备好会自动进入选难度，之后再玩秒开。": "First time on this song: we build the notes from the music, usually a few seconds. It moves on to difficulty when ready, and next time it starts instantly.",
+  "正在载入": "Loading",
+  "取消": "Cancel",
+  "轻点屏幕开始": "Tap to start",
 };

@@ -7,7 +7,7 @@ import { SONG_LIMIT, SONG_FADE, limitChart, syncStep } from './engine.js?v=485a8
 import { makeAudioChart, beatMap } from './beat-analysis.js?v=95db1b40a0';
 import { Soundtrack } from './audio.js?v=10a134baf2';
 import * as R from './ranking.js?v=a6cad82681';
-import EN from './en.js?v=fa0763635a';
+import EN from './en.js?v=fa4dc1793a';
 import { loadMemberSongs, loadChart } from './member-songs.js?v=44df8e9811';
 
 const store = {
@@ -143,6 +143,26 @@ export async function addSong(file, onProgress) {
 
 // ---------------------------------------------------------------- audio for songs
 export const audio = new Soundtrack();
+// Downloading a song tells watchLoad's listener how far it is (0–1), for the loading card's percentage.
+let loadWatch = null;
+export function watchLoad(fn) { loadWatch = fn; }
+async function download(url, init) {
+  const r = await fetch(url, init);
+  if (!r.ok) throw new Error('fetch');
+  const total = +r.headers.get('content-length') || 0;
+  if (!total || !r.body || !r.body.getReader) return r.arrayBuffer();
+  const reader = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    if (loadWatch) loadWatch(Math.min(1, got / total));
+  }
+  const out = new Uint8Array(got);
+  let at = 0; for (const part of parts) { out.set(part, at); at += part.length; }
+  return out.buffer;
+}
 const buffers = new Map();
 async function bufferOf(s) {
   if (buffers.has(s.id)) return buffers.get(s.id);
@@ -150,8 +170,8 @@ async function bufferOf(s) {
   if (s.kind === 'classical') p = audio.renderScore(s.piece);
   else if (s.kind === 'upload') p = audio.decode(s.bytes.slice(0));
   // A VIPERMIX song asks for its first ~3 minutes only (Range), so a long song never fills a phone's memory.
-  else if (s.kind === 'vipermix') p = fetch(s.url, { credentials: 'same-origin', headers: s.range ? { Range: s.range } : {} }).then(r => { if (!r.ok) throw new Error('fetch'); return r.arrayBuffer(); }).then(b => audio.decode(b));
-  else p = fetch(new URL(s.file, import.meta.url)).then(r => { if (!r.ok) throw new Error('fetch'); return r.arrayBuffer(); }).then(b => audio.decode(b));
+  else if (s.kind === 'vipermix') p = download(s.url, { credentials: 'same-origin', headers: s.range ? { Range: s.range } : {} }).then(b => audio.decode(b));
+  else p = download(new URL(s.file, import.meta.url)).then(b => audio.decode(b));
   // Only a few decoded songs stay in memory.
   buffers.set(s.id, p); if (buffers.size > 3) buffers.delete(buffers.keys().next().value);
   try { return await p; } catch (e) { buffers.delete(s.id); throw e; }
