@@ -599,6 +599,7 @@ export function createGame(env) {
       c.strokeStyle = 'rgba(125,122,255,0.55)'; c.lineWidth = 2 * u; c.fillStyle = 'rgba(18,10,36,0.55)'; c.beginPath(); c.arc(L.cx, ccy, 66 * u, 0, 6.2832); c.fill(); c.stroke();
       c.strokeStyle = 'rgba(255,255,255,0.1)'; c.lineWidth = 1; c.beginPath(); c.arc(L.cx, ccy, 84 * u, 0, 6.2832); c.stroke();
       if (label) { c.save(); c.translate(L.cx, ccy); c.scale(sz, sz); txt(c, label, 0, 30 * u, '800 ' + Math.round(84 * u) + 'px ' + F_DISP, '#f5f5f7', 'center'); c.restore(); }
+      else if (asleep()) txt(c, T('轻点屏幕开始'), L.cx, ccy + 7 * u, '800 ' + Math.round(17 * u) + 'px ' + F_UI, '#f5f5f7', 'center', REDUCED ? 1 : 0.55 + 0.45 * Math.abs(Math.sin(nowMs / 420)));
       else txt(c, T('准备'), L.cx, ccy + 8 * u, '800 ' + Math.round(22 * u) + 'px ' + F_UI, '#7d7aff', 'center');
       for (var bd = 0; bd < 3; bd++) { c.fillStyle = bd <= idx ? '#7d7aff' : 'rgba(255,255,255,0.16)'; c.beginPath(); c.arc(L.cx - 14 * u + bd * 14 * u, ccy + 98 * u, 4 * u, 0, 6.2832); c.fill(); }
     }
@@ -740,6 +741,14 @@ export function createGame(env) {
     env.go(file);
   };
 
+  /* ---- the phone kept the sound asleep ----
+     iPhones only let sound start inside a tap. If the song had to download first, Safari can still hold the
+     game's sound clock, which is also the game's clock: it stood on 准备 and taps did nothing until a refresh.
+     Now the countdown says 轻点屏幕开始 and the next tap anywhere wakes it. */
+  function asleep(){ return !!(G.active && useAudio && actx && actx.state !== 'running' && !paused && !ended); }
+  function wake(){ if (asleep()) { try { var p = actx.resume(); if (p && p.catch) p.catch(function(){}); } catch (e) {} } }
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function(n){ document.addEventListener(n, wake, true); });
+
   /* ---- lifecycle ---- */
   G.start = function(c, o){
     teardown();
@@ -779,6 +788,8 @@ export function createGame(env) {
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       if (!actx) { actx = new AC({ latencyHint: 'interactive' }); var len = actx.sampleRate; noiseBuf = actx.createBuffer(1, len, actx.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
       if (actx.state !== 'running') actx.resume();
+      // older iPhones also want a sound to start inside the tap: a silent one
+      var sb = actx.createBufferSource(); sb.buffer = actx.createBuffer(1, 1, 22050); sb.connect(actx.destination); sb.start(0);
     } catch (e) {}
   };
   // The original tracks' music as a recording, for the song list's 试听 (preview).

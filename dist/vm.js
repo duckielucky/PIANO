@@ -6,7 +6,7 @@ import { SONG_LIMIT, SONG_FADE, limitChart, syncStep } from './engine.js?v=1d610
 import { makeAudioChart, beatMap } from './beat-analysis.js?v=95db1b40a0';
 import { Soundtrack } from './audio.js?v=10a134baf2';
 import * as R from './ranking.js?v=5b50f8513d';
-import EN from './en.js?v=060e69f4dd';
+import EN from './en.js?v=d2c2d8e330';
 
 const store = {
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch { return fallback; } },
@@ -120,13 +120,33 @@ export async function addSong(file, onProgress) {
 
 // ---------------------------------------------------------------- audio for songs
 export const audio = new Soundtrack();
+// Downloading a song tells watchLoad's listener how far it is (0–1), for the loading card's percentage.
+let loadWatch = null;
+export function watchLoad(fn) { loadWatch = fn; }
+async function download(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('fetch');
+  const total = +r.headers.get('content-length') || 0;
+  if (!total || !r.body || !r.body.getReader) return r.arrayBuffer();
+  const reader = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    if (loadWatch) loadWatch(Math.min(1, got / total));
+  }
+  const out = new Uint8Array(got);
+  let at = 0; for (const part of parts) { out.set(part, at); at += part.length; }
+  return out.buffer;
+}
 const buffers = new Map();
 async function bufferOf(s) {
   if (buffers.has(s.id)) return buffers.get(s.id);
   let p;
   if (s.kind === 'classical') p = audio.renderScore(s.piece);
   else if (s.kind === 'upload') p = audio.decode(s.bytes.slice(0));
-  else p = fetch(new URL(s.file, import.meta.url)).then(r => { if (!r.ok) throw new Error('fetch'); return r.arrayBuffer(); }).then(b => audio.decode(b));
+  else p = download(new URL(s.file, import.meta.url)).then(b => audio.decode(b));
   // Only a few decoded songs stay in memory.
   buffers.set(s.id, p); if (buffers.size > 3) buffers.delete(buffers.keys().next().value);
   try { return await p; } catch (e) { buffers.delete(s.id); throw e; }

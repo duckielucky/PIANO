@@ -2,8 +2,8 @@
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
 import SCREENS from './screens.js?v=f8e7e8893f';
-import * as V from './vm.js?v=8ffb0cfa88';
-import { createGame } from './play.js?v=2d819ba0dd';
+import * as V from './vm.js?v=b302f1b643';
+import { createGame } from './play.js?v=11321ebfd8';
 import * as SCREEN_LOGIC from './screens-logic.js?v=a609263d43';
 
 const T = V.T;
@@ -214,6 +214,31 @@ V.onDataChange(() => { if (!Game.active || Game.paused) redrawAll(); });
 
 // ---------------------------------------------------------------- playing a song
 let starting = 0;
+// The first time a song is played it has to download, which can take a few seconds on a phone: a card in the
+// middle of the screen shows it's coming (with a percentage and 取消), so the tap on Play never looks ignored.
+let loadCard = null, loadShowT = 0;
+function showLoading(name, go) {
+  clearTimeout(loadShowT);
+  if (!loadCard) {
+    loadCard = document.createElement('div'); loadCard.id = 'loading'; loadCard.setAttribute('role', 'status'); loadCard.setAttribute('aria-live', 'polite');
+    loadCard.innerHTML = '<div class="ld-card"><div class="ld-spin" aria-hidden="true"></div><div class="ld-t"></div><div class="ld-name"></div><div class="ld-bar"><i></i></div><button class="ld-x" type="button"></button></div>';
+    document.body.appendChild(loadCard);
+    loadCard.querySelector('.ld-x').addEventListener('click', () => { starting++; hideLoading(); });
+  }
+  loadCard.querySelector('.ld-t').textContent = T('正在载入');
+  loadCard.querySelector('.ld-name').textContent = name;
+  loadCard.querySelector('.ld-x').textContent = T('取消');
+  setLoading(0);
+  loadCard.dataset.go = String(go);
+  loadShowT = setTimeout(() => { if (loadCard.dataset.go === String(go)) loadCard.classList.add('on'); }, 120);   // songs already here start without a flash
+}
+function setLoading(f) {
+  if (!loadCard) return;
+  loadCard.querySelector('.ld-bar i').style.transform = 'scaleX(' + Math.max(0.04, f) + ')';
+  loadCard.querySelector('.ld-t').textContent = f > 0 && f < 1 ? T('正在载入') + ' ' + Math.round(f * 100) + '%' : T('正在载入');
+}
+function hideLoading() { clearTimeout(loadShowT); if (loadCard) { loadCard.classList.remove('on'); loadCard.dataset.go = ''; } }
+V.watchLoad(f => setLoading(f));
 async function startGame(s, portrait) {
   const song = V.song(s.song);
   if (!song) { say(T('找不到这首歌')); return; }
@@ -225,10 +250,11 @@ async function startGame(s, portrait) {
   V.audio.stopPreview();
   let real = null;
   if (song.kind !== 'synth') {
-    say(T('正在载入 {name}…', { name: V.titleOf(song) }), 20000);
+    showLoading(V.titleOf(song), go);
     try { real = await V.prepare(song, diff); }
-    catch (e) { say(''); if (go === starting) show('AudioError.dc.html', { song: V.titleOf(song) }); return; }
-    say('');
+    catch (e) { if (go === starting) { hideLoading(); show('AudioError.dc.html', { song: V.titleOf(song) }); } return; }
+    if (go !== starting) return;
+    hideLoading();
   }
   if (go !== starting) return;
   V.setLast(song.id, diff);

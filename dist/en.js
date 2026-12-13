@@ -375,4 +375,7 @@ export default {
   "还没玩过这首 · 打一次就上榜": "Not played yet · play once to rank",
   "暂停：Esc（固定）· 鼠标点按键垫也能玩 · < > 不用按 Shift": "Pause: Esc (fixed) · clicking the pads works too · no Shift needed for < >",
   "默认 Z X < >，用电脑打开可改": "Default Z X < > · change it on a computer",
+  "正在载入": "Loading",
+  "取消": "Cancel",
+  "轻点屏幕开始": "Tap to start",
 };
