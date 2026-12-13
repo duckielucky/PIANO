@@ -3,6 +3,7 @@
 // `c` is the screen's component: c.props (what opened it), c.state / c.setState (what the player picked here).
 const VM = () => window.VM;
 const t = (s, v) => VM().T(s, v);
+const safeCover = u => (typeof u === 'string' && u.startsWith('/static/') ? u : '');
 const TONES = ['#2a1a52', '#16264f', '#341a4a', '#1b2d46', '#2a2952'];
 const TAG = {
   orig: { text: '原创', bg: 'rgba(64,156,255,0.14)', color: '#409cff' },
@@ -33,7 +34,8 @@ export function songMeta(s) {
 }
 export function card(s, i, hi, open) {
   const V = VM(), c = s.tone % 2 === 0 ? '#7d7aff' : '#409cff', best = V.bestRank(s.id);
-  const hasCover = !!(s.kind === 'vipermix' && s.cover);
+  const cover = s.kind === 'vipermix' ? safeCover(s.cover) : '';
+  const hasCover = !!cover;
   const tags = [];
   if (s.kind === 'synth') tags.push(tag('orig'));
   else if (s.kind === 'classical') tags.push(tag('piano'));
@@ -45,7 +47,7 @@ export function card(s, i, hi, open) {
   return {
     id: s.id, bpm: s.bpm, locked: false, uploader: '', title: V.titleOf(s), meta: songMeta(s),
     tags, hasTags: tags.length > 0,
-    hasCover, noCover: !hasCover, cover: hasCover ? s.cover : '',
+    hasCover, noCover: !hasCover, cover,
     hasBest: !!best, best: best || '', bestColor: V.RANK_COLOR[best] || '#a1a1a6',
     tone: TONES[s.tone % 4], bars: s.bars.map(h => ({ h, c })), href: '#', open,
     border: hi ? 'rgba(125,122,255,0.65)' : 'rgba(255,255,255,0.07)', bg: hi ? 'rgba(94,92,230,0.18)' : 'rgba(28,18,52,0.72)',
@@ -244,7 +246,7 @@ export function leaderboard(c) {
       const local = V.song(id), isVmx = id.startsWith('vmx-') || (local && local.kind === 'vipermix');
       if (!local && !isVmx && !info.title) continue;
       const title = local ? V.titleOf(local) : (info.title || id);
-      const cover = (local && local.kind === 'vipermix' ? local.cover : null) || info.cover || '';
+      const cover = safeCover((local && local.kind === 'vipermix' ? local.cover : null) || info.cover);
       items.push({ id, local, isVmx, title, cover, plays: info.plays || 0 });
     }
     for (const s of V.BUILTIN) {
@@ -317,7 +319,7 @@ export function leaderboard(c) {
       const s = V.song(b.song), isVmx = b.song.startsWith('vmx-') || (s && s.kind === 'vipermix');
       if (!s && !isVmx && !b.title) return null;
       const d = V.diffOf(b.difficulty), title = s ? V.titleOf(s) : (b.title || b.song);
-      const cover = (s && s.kind === 'vipermix' ? s.cover : null) || b.cover || '';
+      const cover = safeCover((s && s.kind === 'vipermix' ? s.cover : null) || b.cover);
       const hasCover = !!cover;
       const mine = s && season === V.SEASON ? V.best(s.id, d) : null, gap = mine ? mine.score - b.score : null, ahead = gap != null && gap > 0;
       const canChase = !!s && V.ranked(s);

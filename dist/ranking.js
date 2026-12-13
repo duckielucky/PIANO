@@ -26,7 +26,7 @@ export async function fetchMe() {
       who: d.who || null,
       name: d.name || '',
       placeholder: !!d.placeholder,
-      settingsUrl: d.settings_url || '/member/settings',
+      settingsUrl: typeof d.settings_url === 'string' && d.settings_url.startsWith('/') && !d.settings_url.startsWith('//') ? d.settings_url : '/member/settings',
       loggedIn: !!d.who,
     };
   } catch {

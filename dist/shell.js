@@ -2,9 +2,9 @@
 // moves between screens (sideways or upright), starts the game (play.js) and feeds every screen real data
 // through window.VM (vm.js). Ported from the prototype's own runtime in design/vipermix-prototype.html.
 import SCREENS from './screens.js?v=11049865ef';
-import * as V from './vm.js?v=e260606ce3';
+import * as V from './vm.js?v=cd2ed7349d';
 import { createGame } from './play.js?v=8eac7d7523';
-import * as SCREEN_LOGIC from './screens-logic.js?v=52dd105bd0';
+import * as SCREEN_LOGIC from './screens-logic.js?v=dade1350cb';
 import screenClasses from './screen-classes.js?v=110509afd7';
 
 const T = V.T;

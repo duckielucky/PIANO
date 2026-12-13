@@ -34,6 +34,8 @@ test('a member song plays its first minutes only and keeps its own best score', 
   assert.equal(withCover.bpm, 128);
   assert.equal(withCover.cover, '/static/uploads/covers/c.jpg');
   assert.equal(withCover.chartReady, true);
+  assert.equal(memberTrack(song(9, { cover: 'https://evil.example/a.jpg' })).cover, null);
+  assert.equal(memberTrack(song(10, { cover: 'javascript:alert(1)' })).cover, null);
 });
 
 test('the chart waits while the server analyses, then loads', async () => {

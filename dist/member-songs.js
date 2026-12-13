@@ -26,10 +26,12 @@ export async function loadMemberSongs(fetcher = globalThis.fetch) {
 // One song from the API as a track the game can play. The audio is the whole
 // song; `range` asks for only its first ~3 minutes, so a long song never fills
 // a phone's memory. The note chart comes later, from loadChart.
+const safeCover = u => (typeof u === 'string' && u.startsWith('/static/') ? u : null);
+
 export function memberTrack(song) {
   return {
     id: 'vmx-' + song.id, songId: song.id, title: song.title, artist: song.artist || '',
-    cover: song.cover || null, chartReady: song.chart_ready !== false,
+    cover: safeCover(song.cover), chartReady: song.chart_ready !== false,
     duration: song.duration, playSeconds: song.play_seconds || null,
     bpm: song.bpm ? Math.round(song.bpm) : null,
     url: song.audio, range: song.audio_range || null, chartUrl: song.chart,

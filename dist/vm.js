@@ -6,9 +6,9 @@ import { CLASSICS, makeScoreChart } from './classics.js?v=6d7710a974';
 import { SONG_LIMIT, SONG_FADE, limitChart, syncStep } from './engine.js?v=485a892415';
 import { makeAudioChart, beatMap } from './beat-analysis.js?v=95db1b40a0';
 import { Soundtrack } from './audio.js?v=10a134baf2';
-import * as R from './ranking.js?v=d0869d52e0';
+import * as R from './ranking.js?v=a6cad82681';
 import EN from './en.js?v=fa0763635a';
-import { loadMemberSongs, loadChart } from './member-songs.js?v=23584bebd7';
+import { loadMemberSongs, loadChart } from './member-songs.js?v=44df8e9811';
 
 const store = {
   get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch { return fallback; } },
