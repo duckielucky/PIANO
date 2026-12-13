@@ -55,3 +55,5 @@ body.playing:not(.paused) #toast{display:none}
 /* Phones: the frame takes the screen's shape (shell.js fitFrame). The design's full-size boxes (the
    screen itself, its backdrops) follow the frame instead of keeping the drawn 393×852 / 852×393. */
 .frame.fill>div:first-child,.frame.fill [style*="width: 393px"][style*="height: 852px"],.frame.fill [style*="width: 852px"][style*="height: 393px"]{width:var(--fw)!important;height:var(--fh)!important}
+/* While playing, the page behind the browser's bars has the colour of the game's bottom edge: no seam there. */
+html:has(body.playing),body.playing{background:#100a21}

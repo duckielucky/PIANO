@@ -171,6 +171,12 @@ export function createGame(env) {
   }
 
   /* ---- layout ---- */
+  // The height of the phone's home-bar area (0 where there is none), in px.
+  var safeProbe = null;
+  function safeBottom(){
+    if (!safeProbe) { safeProbe = document.createElement('div'); safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none'; document.body.appendChild(safeProbe); }
+    return safeProbe.offsetHeight || 0;
+  }
   function layout(w, h){
     var o = { w: w, h: h, port: portraitMode }, u;
     if (!o.port) {
@@ -182,7 +188,11 @@ export function createGame(env) {
     } else {
       u = Math.max(0.4, Math.min(w / 393, h / 852)); if (!TOUCH) u = Math.min(u, 1.15); o.u = u;
       o.m = 20 * u; o.farY = h * 0.223; o.padH = Math.min(54 * u, h * 0.068);
-      o.lineY = Math.min(h * 0.786, h - o.padH - 84 * u); o.nearW = w * 0.88; o.padTop = o.lineY + 14 * u;
+      // On a phone everything sits at the bottom edge: keys, then the song name and its progress bar (39u
+      // under the keys), then the home-bar area, or a small margin where the browser's own bar covers that.
+      var under = Math.max(14 * u, safeBottom() + 4 * u);
+      o.lineY = TOUCH ? h - under - 39 * u - o.padH - 14 * u : Math.min(h * 0.786, h - o.padH - 84 * u);
+      o.nearW = w * 0.88; o.padTop = o.lineY + 14 * u;
     }
     o.cx = w / 2; o.r = 0.375; o.k = 1 / o.r - 1; o.vpY = o.lineY - (o.lineY - o.farY) / (1 - o.r);
     o.padGap = 8 * u; o.padW = (o.nearW - 3 * o.padGap) / 4;
